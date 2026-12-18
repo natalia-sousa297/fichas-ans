@@ -377,25 +377,53 @@ function resumo(c) {
 const enderecoLinha = c => [c.rua && (c.rua + (c.numeroCasa ? ", " + c.numeroCasa : "")), c.bairro].filter(Boolean).join(" · ");
 const enderecoCompleto = c => [c.rua && (c.rua + (c.numeroCasa ? ", " + c.numeroCasa : "")), c.bairro, c.cidade].filter(Boolean).join(" - ");
 
-/* gera parcelas: cada item é dividido nas vezes escolhidas, a cada "prazo" dias */
+/* CPF */
+const fmtCPF = s => { const d = digits(s).slice(0, 11); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d; };
+function cpfValido(s) {
+  const d = digits(s);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  for (const t of [9, 10]) { let sm = 0; for (let i = 0; i < t; i++) sm += +d[i] * (t + 1 - i); if ((sm * 10) % 11 % 10 !== +d[t]) return false; }
+  return true;
+}
+function mascaraCPF(el) {
+  const d = digits(el.value).slice(0, 11);
+  el.value = d.length > 9 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d.length > 6 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}` : d.length > 3 ? `${d.slice(0, 3)}.${d.slice(3)}` : d;
+}
+
+/* vencimento das parcelas: a cada "prazo" dias (padrão da loja) ou num dia fixo de cada mês, escolhido por cliente */
+const diaVencDe = c => { const n = parseInt(c && c.diaVenc); return n >= 1 && n <= 31 ? n : 0; };
+// mesmo dia "dia" daqui a "meses" meses; nos meses mais curtos, o último dia do mês
+const noDiaDoMes = (iso, meses, dia) => { const [y, m] = iso.split("-").map(Number); const ult = new Date(y, m - 1 + meses + 1, 0); return isoOf(new Date(ult.getFullYear(), ult.getMonth(), Math.min(dia, ult.getDate()))); };
+// 1º vencimento sugerido: a cada N dias, data + N; dia fixo, o primeiro dia escolhido que fique a pelo menos 15 dias da venda
+function primeiroVencPadrao(data, dia, cfg) {
+  if (!dia) return addDays(data, cfg.prazoDias);
+  const min = addDays(data, 15);
+  for (let i = 0; i < 3; i++) { const d = noDiaDoMes(data, i, dia); if (d >= min) return d; }
+  return noDiaDoMes(data, 2, dia);
+}
+const regraVenc = (dia, cfg) => dia ? `todo dia ${dia}` : `a cada ${cfg.prazoDias} dias`;
+const opcoesVenc = (sel, cfg) => `<option value="" ${sel ? "" : "selected"}>A cada ${esc(cfg.prazoDias)} dias (padrão da loja)</option>` +
+  Array.from({ length: 31 }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>Todo dia ${n} de cada mês</option>`).join("");
+
+/* gera parcelas: cada item é dividido nas vezes escolhidas, a cada "prazo" dias ou todo mês no dia fixo */
 function vezesPadrao(cat, cfg) { return cat === "sacolao" ? Math.max(1, Math.min(12, parseInt(cfg.sacolaoParcelas) || 1)) : 1; }
-function gerarParcelas(itens, primeiroVenc, cfg) {
+function gerarParcelas(itens, primeiroVenc, cfg, dia) {
   const porData = new Map();
   const prazo = Math.max(1, parseInt(cfg.prazoDias) || 30);
   for (const it of itens) {
     const t = Math.round(it.qtd * it.preco);
     const n = Math.max(1, Math.min(12, parseInt(it.vezes) || vezesPadrao(it.cat, cfg)));
     const base = Math.floor(t / n), sobra = t - base * n;
-    for (let i = 0; i < n; i++) { const d = addDays(primeiroVenc, prazo * i); porData.set(d, (porData.get(d) || 0) + base + (i === 0 ? sobra : 0)); }
+    for (let i = 0; i < n; i++) { const d = i === 0 ? primeiroVenc : dia ? noDiaDoMes(primeiroVenc, i, dia) : addDays(primeiroVenc, prazo * i); porData.set(d, (porData.get(d) || 0) + base + (i === 0 ? sobra : 0)); }
   }
   return [...porData.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([venc, valor]) => ({ venc, valor })).filter(p => p.valor > 0);
 }
 
 /* ---------- linhas do banco <-> objetos ---------- */
-const fromRow = r => ({ id: r.id, numero: r.numero, nome: r.nome, telefone: r.telefone, rua: r.rua, numeroCasa: r.numero_casa, bairro: r.bairro, cidade: r.cidade, referencia: r.referencia, obs: r.obs, proximaVisita: r.proxima_visita || "", compras: r.compras || [], pagamentos: r.pagamentos || [], criadoEm: r.criado_em, ordem: r.ordem == null ? null : Number(r.ordem) });
+const fromRow = r => ({ id: r.id, numero: r.numero, nome: r.nome, telefone: r.telefone, cpf: r.cpf || "", diaVenc: r.dia_venc ? String(r.dia_venc) : "", rua: r.rua, numeroCasa: r.numero_casa, bairro: r.bairro, cidade: r.cidade, referencia: r.referencia, obs: r.obs, proximaVisita: r.proxima_visita || "", compras: r.compras || [], pagamentos: r.pagamentos || [], criadoEm: r.criado_em, ordem: r.ordem == null ? null : Number(r.ordem) });
 const prodRow = p => ({ id: p.id, owner: S.user.id, nome: p.nome, cat: p.cat, preco: p.preco });
 // campos simples da ficha: nome no aparelho -> nome no banco
-const CAMPOS = { nome: "nome", telefone: "telefone", rua: "rua", numeroCasa: "numero_casa", bairro: "bairro", cidade: "cidade", referencia: "referencia", obs: "obs", proximaVisita: "proxima_visita" };
+const CAMPOS = { nome: "nome", telefone: "telefone", cpf: "cpf", diaVenc: "dia_venc", rua: "rua", numeroCasa: "numero_casa", bairro: "bairro", cidade: "cidade", referencia: "referencia", obs: "obs", proximaVisita: "proxima_visita" };
 const camposDe = c => Object.fromEntries(Object.entries(CAMPOS).map(([k, col]) => [col, c[k] || ""]));
 
 /* ---------- papel de quem usa ---------- */
@@ -409,6 +437,24 @@ let outbox = [], flushing = false, inflight = null;
 const kOutbox = () => "fichas:outbox:" + S.user.id;
 const kCache = () => "fichas:cache:" + S.user.id;
 const K_LAST = "fichas:ultimo-usuario";
+// contas que já entraram neste aparelho, para mudar de uma para outra sem digitar a senha
+const K_CONTAS = "fichas:contas";
+const kSessao = id => "fichas:sessao:" + id;
+const contasSalvas = () => (ls.get(K_CONTAS) || []).filter(x => x && x.id);
+function lembrarConta(session) {
+  if (!session || !session.user || !session.refresh_token) return;
+  const u = session.user;
+  ls.set(kSessao(u.id), { access_token: session.access_token, refresh_token: session.refresh_token });
+  const lista = contasSalvas(), i = lista.findIndex(x => x.id === u.id);
+  if (i < 0) lista.push({ id: u.id, email: u.email, nome: "" }); else lista[i].email = u.email;
+  ls.set(K_CONTAS, lista);
+}
+function nomearConta(prof) {
+  const lista = contasSalvas(), it = lista.find(x => x.id === prof.id); if (!it) return;
+  const nome = prof.loja ? `${prof.nome || "Funcionário"} · funcionário` : (prof.loja_nome || "");
+  if (it.nome !== nome) { it.nome = nome; ls.set(K_CONTAS, lista); }
+}
+function esquecerConta(id) { ls.del(kSessao(id)); ls.set(K_CONTAS, contasSalvas().filter(x => x.id !== id)); }
 function saveCache() { ls.set(kCache(), { clientes: [...S.clientes.values()], produtos: S.produtos, profile: S.profile, loja: S.loja, salvoEm: Date.now() }); }
 function persistOutbox() { ls.set(kOutbox(), outbox); updateSync(); }
 
@@ -478,11 +524,11 @@ function executar(op) {
   return Promise.resolve({ error: null });
 }
 async function flush() {
-  if (flushing || !S.sb || !S.user || !S.authOk) return;
+  if (flushing || !S.sb || !S.user || !S.authOk || S.trocandoConta) return;
   flushing = true; updateSync();
   let recusou = false;
   try {
-    while (outbox.length) {
+    while (outbox.length && !S.trocandoConta) {
       const op = inflight = outbox[0];
       let res;
       try { res = await executar(op); } catch (e) { res = { error: e }; }
@@ -598,7 +644,7 @@ function viewAuth() {
         <div class="field"><label for="a-nome">Seu nome</label><input id="a-nome" class="input" required autocomplete="name"></div>` : `
         <div class="field"><label for="a-loja">Nome da loja</label><input id="a-loja" class="input" required autocomplete="organization"></div>
         <div class="field"><label for="a-tel">WhatsApp</label><input id="a-tel" class="input num" type="tel" inputmode="tel" placeholder="(11) 98765-4321" autocomplete="tel"></div>`}` : ""}
-      <div class="field"><label for="a-email">E-mail</label><input id="a-email" class="input" type="email" required autocomplete="email" autocapitalize="off"></div>
+      <div class="field"><label for="a-email">E-mail</label><input id="a-email" class="input" type="email" required autocomplete="email" autocapitalize="off" value="${esc(entrar ? S.emailSugerido || "" : "")}"></div>
       ${esqueci ? "" : `<div class="field"><label for="a-senha">Senha${entrar ? "" : " (mínimo 6 caracteres)"}</label><input id="a-senha" class="input" type="password" required autocomplete="${entrar ? "current-password" : "new-password"}"></div>`}
       <div class="err-msg" id="a-err" hidden></div>
       <div class="ok-msg" id="a-ok" hidden></div>
@@ -606,6 +652,11 @@ function viewAuth() {
       ${entrar ? `<button type="button" class="btn link small" data-auth="esqueci">Esqueci minha senha</button>` : ""}
       ${esqueci ? `<button type="button" class="btn link small" data-auth="entrar">Voltar para entrar</button>` : ""}
     </form>
+    ${entrar && contasSalvas().length ? `<section class="section">
+      <div class="section-h"><h2>${S.adicionandoConta ? "Ou volte para uma conta" : "Contas neste aparelho"}</h2></div>
+      <div class="list">${contasSalvas().map(ct => `<button type="button" class="item" data-act="trocar-conta" data-id="${esc(ct.id)}" style="grid-template-columns:minmax(0,1fr) auto">
+        <div class="who"><b>${esc(ct.nome || ct.email)}</b><span>${esc(ct.email)}</span></div><div class="val small">Entrar ›</div></button>`).join("")}</div>
+    </section>` : ""}
   </div>`;
 }
 function viewRecovery() {
@@ -629,7 +680,7 @@ function viewPendente() {
     return `<div class="auth">
       <div class="auth-hero"><div class="eyebrow">${esc(ehFunc() ? lojaNome() : "Fichas ANS")}</div><h1>${titulo}</h1><p>${texto}</p></div>
       <div class="row"><button type="button" class="btn grow" data-act="verificar">Verificar de novo</button></div>
-      <div class="row"><span class="small muted grow">Conectado como ${esc(S.user && S.user.email)}</span><button type="button" class="btn link small" data-act="sair">Sair</button></div>
+      <div class="row"><span class="small muted grow">Conectado como ${esc(S.user && S.user.email)}</span><button type="button" class="btn link small" data-act="outra-conta">Mudar de conta</button><button type="button" class="btn link small" data-act="sair">Sair</button></div>
     </div>`;
   }
   const wa = digits(CFG.contatoWhatsapp);
@@ -650,7 +701,7 @@ function viewPendente() {
       ${waNum ? `<a class="btn sun grow" href="https://wa.me/${waNum}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar comprovante no WhatsApp</a>` : ""}
       <button type="button" class="btn grow" data-act="verificar">Já foi liberado? Verificar</button>
     </div>
-    <div class="row"><span class="small muted grow">Conectado como ${esc(S.user && S.user.email)}</span><button type="button" class="btn link small" data-act="sair">Sair</button></div>
+    <div class="row"><span class="small muted grow">Conectado como ${esc(S.user && S.user.email)}</span><button type="button" class="btn link small" data-act="outra-conta">Mudar de conta</button><button type="button" class="btn link small" data-act="sair">Sair</button></div>
   </div>`;
 }
 
@@ -936,7 +987,7 @@ window.addEventListener("pointercancel", soltarArraste);
 function filtrarClientes() {
   const q = norm(S.busca).trim();
   let arr = [...S.clientes.values()].map(c => ({ c, r: resumo(c) }));
-  if (q) arr = arr.filter(({ c }) => norm([c.nome, c.rua, c.bairro, c.cidade, c.telefone, c.numero].join(" ")).includes(q));
+  if (q) arr = arr.filter(({ c }) => (norm([c.nome, c.rua, c.bairro, c.cidade, c.telefone, c.numero].join(" ")).includes(q) || (digits(q).length >= 3 && digits(c.cpf).includes(digits(q)))));
   if (S.filtro === "saldo") arr = arr.filter(x => x.r.saldo > 0);
   if (S.filtro === "atrasados") arr = arr.filter(x => x.r.vencido > 0);
   if (S.filtro === "emdia") arr = arr.filter(x => x.r.saldo === 0);
@@ -975,6 +1026,8 @@ function viewFicha(c) {
       <div class="ficha-in"><h1>${esc(c.nome)}</h1><div>
         ${end ? `<div class="kv">${I.pin}<div>${esc(end)}${c.referencia ? ` <span class="muted">(${esc(c.referencia)})</span>` : ""} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">ver no mapa</a></div></div>` : `<div class="kv">${I.pin}<div class="muted">Sem endereço cadastrado</div></div>`}
         ${c.telefone ? `<div class="kv">${I.phone}<div><a href="tel:${esc(tel)}" class="num">${esc(c.telefone)}</a> · <a href="https://wa.me/${waNum}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">mandar WhatsApp</a></div></div>` : ""}
+        ${c.cpf ? `<div class="kv">${I.note}<div>CPF <span class="num">${esc(fmtCPF(c.cpf))}</span></div></div>` : ""}
+        <div class="kv">${I.cal}<div>Parcelas ${esc(regraVenc(diaVencDe(c), S.config))}</div></div>
         ${c.obs ? `<div class="kv">${I.note}<div>${esc(c.obs)}</div></div>` : ""}
       </div></div></article>
     <div class="balance">
@@ -1028,7 +1081,7 @@ function viewConta() {
       <div style="font-size:18px;font-weight:800">${esc(p.nome || S.user.email)}</div>
       <p class="small muted" style="margin:0">Você trabalha para <b>${esc(lojaNome())}</b>. Pode cadastrar clientes, receber pagamentos e marcar visitas${podeVender() ? " e lançar vendas" : ""}. Excluir e corrigir lançamentos fica com a loja.</p>
     </section>
-    <div class="row"><span class="small muted grow">Conectado como ${esc(S.user.email)}</span><button class="btn sm" data-action="sair">Sair</button></div>`;
+    ${viewContas()}`;
   const adm = p.is_admin ? viewAdmin() : "";
   return `<h1 class="page-h">Conta</h1>
     <form id="loja-form" class="card pad" style="display:grid;gap:12px" novalidate>
@@ -1055,7 +1108,20 @@ function viewConta() {
     ${viewEquipe()}
     ${viewBackups()}
     ${adm}
-    <div class="row"><span class="small muted grow">Conectado como ${esc(S.user.email)}</span><button class="btn sm" data-action="sair">Sair</button></div>`;
+    ${viewContas()}`;
+}
+function viewContas() {
+  const lista = contasSalvas();
+  if (!lista.some(x => x.id === S.user.id)) lista.unshift({ id: S.user.id, email: S.user.email, nome: "" });
+  return `<section class="section">
+    <div class="section-h"><h2>Mudar de conta</h2></div>
+    <p class="small muted" style="margin:0">As contas que já entraram neste aparelho ficam aqui. Toque em <b>Usar</b> para passar para outra sem digitar a senha. Os lançamentos de cada conta ficam separados.</p>
+    <div class="list">${lista.map(ct => ct.id === S.user.id
+      ? `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto"><div class="who"><b>${esc(ct.nome || lojaNome())}</b><span>${esc(ct.email)}</span></div><span class="pill ok">Em uso</span></div>`
+      : `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto"><div class="who"><b>${esc(ct.nome || ct.email)}</b><span>${esc(ct.email)}</span></div><button class="btn sm" data-act="trocar-conta" data-id="${esc(ct.id)}">Usar</button></div>`).join("")}</div>
+    <div class="row"><button class="btn grow" data-act="outra-conta">${I.plus} Entrar com outra conta</button><button class="btn ghost" data-action="sair">Sair desta conta</button></div>
+    <p class="small muted" style="margin:0">"Sair desta conta" tira a conta deste aparelho. Para voltar a ela, é preciso digitar a senha.</p>
+  </section>`;
 }
 /* ---------- logo da loja ---------- */
 function reduzirImagem(file) {
@@ -1134,10 +1200,10 @@ function arquivoCopia(clientes, produtos, config, quando) {
 function csvClientes() {
   const q = s => `"${String(s ?? "").replace(/"/g, '""')}"`;
   const brl = c => (c / 100).toFixed(2).replace(".", ",");
-  const rows = [["Ficha", "Nome", "Telefone", "Endereço", "Referência", "Comprou", "Pagou", "Saldo", "Vencido", "Próxima visita"].map(q).join(";")];
+  const rows = [["Ficha", "Nome", "Telefone", "CPF", "Vencimento", "Endereço", "Referência", "Comprou", "Pagou", "Saldo", "Vencido", "Próxima visita"].map(q).join(";")];
   for (const c of [...S.clientes.values()].sort((a, b) => (a.numero || 0) - (b.numero || 0))) {
     const r = resumo(c);
-    rows.push([c.numero, c.nome, c.telefone, enderecoCompleto(c), c.referencia, brl(r.total), brl(r.pago), brl(r.saldo), brl(r.vencido), r.visita ? fmtDate(r.visita, true) : ""].map(q).join(";"));
+    rows.push([c.numero, c.nome, c.telefone, fmtCPF(c.cpf), regraVenc(diaVencDe(c), S.config), enderecoCompleto(c), c.referencia, brl(r.total), brl(r.pago), brl(r.saldo), brl(r.vencido), r.visita ? fmtDate(r.visita, true) : ""].map(q).join(";"));
   }
   return "\ufeff" + rows.join("\r\n");
 }
@@ -1277,21 +1343,26 @@ function formCliente(c) {
   const isNew = !c; c = c || {};
   openSheet(isNew ? "Novo cliente" : "Editar ficha", `
     <div class="field"><label for="f-nome">Nome *</label><input id="f-nome" class="input" required value="${esc(c.nome)}" autofocus autocomplete="off"></div>
-    <div class="field"><label for="f-tel">Telefone / WhatsApp</label><input id="f-tel" class="input num" type="tel" inputmode="tel" placeholder="(11) 98765-4321" value="${esc(c.telefone)}"></div>
+    <div class="grid2"><div class="field"><label for="f-tel">Telefone / WhatsApp</label><input id="f-tel" class="input num" type="tel" inputmode="tel" placeholder="(11) 98765-4321" value="${esc(c.telefone)}"></div><div class="field"><label for="f-cpf">CPF</label><input id="f-cpf" class="input num" inputmode="numeric" placeholder="000.000.000-00" maxlength="14" autocomplete="off" value="${esc(fmtCPF(c.cpf))}"></div></div>
     <div class="grid3"><div class="field"><label for="f-rua">Rua</label><input id="f-rua" class="input" value="${esc(c.rua)}"></div><div class="field"><label for="f-num">Número</label><input id="f-num" class="input num" value="${esc(c.numeroCasa)}"></div></div>
     <div class="grid2"><div class="field"><label for="f-bairro">Bairro</label><input id="f-bairro" class="input" value="${esc(c.bairro)}"></div><div class="field"><label for="f-cidade">Cidade</label><input id="f-cidade" class="input" value="${esc(c.cidade)}"></div></div>
     <div class="field"><label for="f-ref">Ponto de referência</label><input id="f-ref" class="input" placeholder="Ex.: portão azul, perto da padaria" value="${esc(c.referencia)}"></div>
+    <div class="field"><label for="f-dia">Vencimento das parcelas</label><select id="f-dia" class="input">${opcoesVenc(c.diaVenc, S.config)}</select></div>
+    <p class="small muted" style="margin:-6px 0 0">Vale para as próximas vendas. Para mudar uma compra já lançada, abra a compra na ficha e toque em editar.</p>
     <div class="field"><label for="f-obs">Observações</label><textarea id="f-obs" class="input" placeholder="Ex.: só está em casa depois das 17h">${esc(c.obs)}</textarea></div>
     <div class="err-msg" id="f-err" hidden></div>
     <button type="submit" class="btn primary">${isNew ? "Adicionar cliente" : "Salvar ficha"}</button>
     ${isNew || ehFunc() ? "" : `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="f-del">${I.trash}<span>Excluir cliente</span></button><span class="small muted" id="f-del-hint"></span></div>`}
   `, form => {
+    const cpfEl = form.querySelector("#f-cpf");
+    cpfEl.addEventListener("input", () => mascaraCPF(cpfEl));
     form.addEventListener("submit", e => {
       e.preventDefault();
       const g = id => form.querySelector("#" + id).value.trim();
-      const nome = g("f-nome");
-      if (!nome) { const er = form.querySelector("#f-err"); er.textContent = "Digite o nome do cliente."; er.hidden = false; return; }
-      const novos = { nome, telefone: g("f-tel"), rua: g("f-rua"), numero_casa: g("f-num"), bairro: g("f-bairro"), cidade: g("f-cidade"), referencia: g("f-ref"), obs: g("f-obs") };
+      const nome = g("f-nome"), er = form.querySelector("#f-err"), cpf = digits(g("f-cpf"));
+      if (!nome) { er.textContent = "Digite o nome do cliente."; er.hidden = false; return; }
+      if (cpf && !cpfValido(cpf)) { er.textContent = "Este CPF não é válido. Confira os números ou deixe em branco."; er.hidden = false; cpfEl.focus(); return; }
+      const novos = { nome, telefone: g("f-tel"), cpf, dia_venc: form.querySelector("#f-dia").value, rua: g("f-rua"), numero_casa: g("f-num"), bairro: g("f-bairro"), cidade: g("f-cidade"), referencia: g("f-ref"), obs: g("f-obs") };
       closeSheet();
       if (isNew) { const id = novoCliente(novos); toast("Cliente adicionado"); openFicha(id); }
       else {
@@ -1311,13 +1382,15 @@ function formCliente(c) {
 
 /* Venda (nova ou edição) */
 function formVenda(c, venda) {
-  const editando = !!venda;
+  const editando = !!venda, diaCli = diaVencDe(c);
   const novoItem = () => ({ k: rid(), nome: "", cat: "sacolao", qtd: "1", preco: "", vezes: vezesPadrao("sacolao", S.config), vezesTocado: false });
   const draft = editando ? {
     data: venda.data,
-    venc: (venda.parcelas && venda.parcelas[0]) ? venda.parcelas[0].venc : addDays(venda.data, S.config.prazoDias),
+    venc: (venda.parcelas && venda.parcelas[0]) ? venda.parcelas[0].venc : primeiroVencPadrao(venda.data, diaCli, S.config),
     itens: (venda.itens || []).map(it => ({ k: rid(), nome: it.nome, cat: it.cat, qtd: fmtQtd(it.qtd), preco: centsToInput(it.preco), vezes: it.vezes || vezesPadrao(it.cat, S.config), vezesTocado: true })),
-  } : { data: today(), venc: addDays(today(), S.config.prazoDias), itens: [novoItem()] };
+  } : { data: today(), venc: primeiroVencPadrao(today(), diaCli, S.config), itens: [novoItem()] };
+  draft.dia = diaCli;
+  if (editando && diaCli && draft.venc) draft.venc = noDiaDoMes(draft.venc, 0, diaCli);
   if (!draft.itens.length) draft.itens.push(novoItem());
   const opts = S.produtos.map(p => `<option value="${esc(p.nome)}">${esc(CATS[p.cat])} · ${money(p.preco)}</option>`).join("");
   const vezesOpts = sel => Array.from({ length: 12 }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>${n}x</option>`).join("");
@@ -1327,6 +1400,7 @@ function formVenda(c, venda) {
       <div class="field"><label for="v-data">Data da venda</label><input id="v-data" class="input" type="date" value="${draft.data}"></div>
       <div class="field"><label for="v-venc">1º vencimento</label><input id="v-venc" class="input" type="date" value="${draft.venc}"></div>
     </div>
+    <div class="field"><label for="v-dia">Parcelas</label><select id="v-dia" class="input">${opcoesVenc(draft.dia, S.config)}</select></div>
     <div id="v-itens" style="display:grid;gap:8px"></div>
     <div><button type="button" class="btn sm" id="v-add">${I.plus} Adicionar item</button></div>
     <div class="summary" id="v-sum"></div>
@@ -1353,8 +1427,8 @@ function formVenda(c, venda) {
     const updateSum = () => {
       const its = parsed();
       const total = its.reduce((s, it) => s + Math.round(it.qtd * it.preco), 0);
-      const venc = draft.venc || addDays(draft.data, S.config.prazoDias);
-      const parc = total ? gerarParcelas(its, venc, S.config) : [];
+      const venc = draft.venc || primeiroVencPadrao(draft.data, draft.dia, S.config);
+      const parc = total ? gerarParcelas(its, venc, S.config, draft.dia) : [];
       sum.innerHTML = `<div class="tot"><span>Total</span><span>${money(total)}</span></div>
         ${parc.length ? `<div class="eyebrow" style="margin-top:4px">Vai cobrar</div>${parc.map((p, i) => `<div class="ln"><span>${i + 1}ª · ${fmtDate(p.venc, true)} <span class="muted">(${weekday(p.venc)})</span></span><b>${money(p.valor)}</b></div>`).join("")}` : `<div class="small muted">Preencha produto, quantidade e preço para ver as parcelas.</div>`}`;
     };
@@ -1380,7 +1454,14 @@ function formVenda(c, venda) {
     box.addEventListener("input", onField); box.addEventListener("change", onField);
     form.querySelector("#v-data").addEventListener("change", e => {
       const old = draft.data; draft.data = e.target.value || today();
-      if (draft.venc === addDays(old, S.config.prazoDias)) { draft.venc = addDays(draft.data, S.config.prazoDias); form.querySelector("#v-venc").value = draft.venc; }
+      if (draft.venc === primeiroVencPadrao(old, draft.dia, S.config)) { draft.venc = primeiroVencPadrao(draft.data, draft.dia, S.config); form.querySelector("#v-venc").value = draft.venc; }
+      updateSum();
+    });
+    form.querySelector("#v-dia").addEventListener("change", e => {
+      const old = draft.dia; draft.dia = parseInt(e.target.value) || 0;
+      // o 1º vencimento acompanha a regra nova, a não ser que a pessoa tenha escolhido outra data
+      if (!editando && draft.venc === primeiroVencPadrao(draft.data, old, S.config)) { draft.venc = primeiroVencPadrao(draft.data, draft.dia, S.config); form.querySelector("#v-venc").value = draft.venc; }
+      else if (editando && draft.dia) { draft.venc = noDiaDoMes(draft.venc, 0, draft.dia); form.querySelector("#v-venc").value = draft.venc; }
       updateSum();
     });
     form.querySelector("#v-venc").addEventListener("change", e => { draft.venc = e.target.value; updateSum(); });
@@ -1388,12 +1469,13 @@ function formVenda(c, venda) {
       e.preventDefault();
       const its = parsed(), er = form.querySelector("#v-err");
       if (!its.length) { er.textContent = "Adicione pelo menos um item com produto, quantidade e preço."; er.hidden = false; return; }
-      const venc = draft.venc || addDays(draft.data, S.config.prazoDias);
+      const venc = draft.venc || primeiroVencPadrao(draft.data, draft.dia, S.config);
       const total = its.reduce((s, it) => s + Math.round(it.qtd * it.preco), 0);
-      const nova = { id: editando ? venda.id : rid(), data: draft.data, itens: its, total, parcelas: gerarParcelas(its, venc, S.config) };
+      const nova = { id: editando ? venda.id : rid(), data: draft.data, itens: its, total, parcelas: gerarParcelas(its, venc, S.config, draft.dia) };
       const cur = S.clientes.get(c.id);
       closeSheet();
       enviar({ k: "venda", cid: c.id, venda: nova });
+      if (draft.dia !== diaVencDe(cur)) salvarCampos(c.id, { dia_venc: draft.dia ? String(draft.dia) : "" }); // a escolha fica na ficha
       // a visita acompanha o vencimento: vazia ou já passada, vencimento antigo desta compra
       // (compra editada) ou um vencimento novo que chega antes da visita marcada
       const vis = cur.proximaVisita || "", novaVenc = nova.parcelas[0].venc;
@@ -1475,6 +1557,7 @@ async function gerarPDF(c, v) {
   const end = enderecoCompleto(c);
   if (end) { y += 6; doc.text(doc.splitTextToSize(end, W - 2 * M), M, y); }
   if (c.telefone) { y += 5; doc.text(c.telefone, M, y); }
+  if (c.cpf) { y += 5; doc.text("CPF " + fmtCPF(c.cpf), M, y); }
   y += 10;
   const cQ = M, cP = M + 16, cV = W - M - 38, cT = W - M;
   doc.setDrawColor(...GOLD); doc.setLineWidth(0.7); doc.line(M, y, W - M, y); y += 6;
@@ -1645,6 +1728,8 @@ app.addEventListener("click", async e => {
   const ac = e.target.closest("[data-act]");
   if (ac) {
     if (ac.dataset.act === "sair") return sair();
+    if (ac.dataset.act === "outra-conta") return entrarOutraConta("");
+    if (ac.dataset.act === "trocar-conta") { ac.disabled = true; await trocarConta(ac.dataset.id); ac.disabled = false; return; }
     if (ac.dataset.act === "verificar") { ac.disabled = true; if (!S.authOk) await reconectar(); await sincronizar(); toast(S.mode === "app" ? "Acesso liberado!" : S.authOk ? "Ainda não foi liberado." : "Sem internet."); render(); return; }
     if (ac.dataset.act === "copiar-pix") { try { await navigator.clipboard.writeText(CFG.pixChave); toast("Chave PIX copiada"); } catch (_) { const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents(document.getElementById("pix-key")); sel.removeAllRanges(); sel.addRange(rg); } return; }
   }
@@ -1794,8 +1879,9 @@ async function enviarAuth(f) {
   }
   if (senha.length < 6) return fail("A senha precisa ter pelo menos 6 caracteres.");
   if (S.authTab === "entrar") {
+    S.loginManual = true;
     const { error } = await S.sb.auth.signInWithPassword({ email, password: senha });
-    if (error) return fail(traduzErro(error));
+    if (error) { S.loginManual = false; return fail(traduzErro(error)); }
     return; // onAuthStateChange continua
   }
   let meta;
@@ -1816,9 +1902,50 @@ async function sair() {
   if (outbox.length && S.authOk) await flush();
   if (outbox.length && !confirm(`Ainda há ${outbox.length} lançamento(s) que não foram enviados por falta de internet. Eles ficam guardados neste aparelho e são enviados quando você entrar de novo com esta conta. Sair mesmo assim?`)) return;
   ls.del(K_LAST);
-  if (S.user) { ls.del(kCache()); if (!outbox.length) ls.del(kOutbox()); }
+  if (S.user) { ls.del(kCache()); if (!outbox.length) ls.del(kOutbox()); esquecerConta(S.user.id); }
   await S.sb.auth.signOut({ scope: "local" }).catch(() => {});
   sairLocal();
+}
+// espera terminar o envio em andamento e segura a fila (ela fica guardada no aparelho, por conta)
+async function pararEnvios() {
+  S.trocandoConta = true;
+  for (let i = 0; i < 100 && flushing; i++) await new Promise(r => setTimeout(r, 100));
+  if (sincronizando) await sincronizando;
+}
+async function trocarConta(id) {
+  if (S.user && S.user.id === id && S.mode !== "auth") return;
+  const conta = contasSalvas().find(x => x.id === id) || {};
+  await pararEnvios();
+  const parar = msg => { S.trocandoConta = false; if (msg) toast(msg); if (S.user) flush(); };
+  // a sessão que já está aberta no aparelho (ex.: voltar para a conta de antes)
+  let atual = null;
+  try { const r = await comTempo(S.sb.auth.getSession(), 8000); atual = r.data && r.data.session; } catch (_) {}
+  if (atual && atual.user.id === id) { S.user = null; entrarUsuario(atual.user, true); return; }
+  if (!navigator.onLine) return parar("Sem internet. Para mudar de conta, conecte à internet.");
+  const ses = ls.get(kSessao(id));
+  if (ses && ses.refresh_token) {
+    S.loginManual = true;
+    let res;
+    try { res = await comTempo(S.sb.auth.setSession(ses), 20000); } catch (e) { res = { error: e }; }
+    if (!res.error && res.data && res.data.session) return; // o aviso de "entrou" abre a conta
+    S.loginManual = false;
+    if (isNetErr(res.error)) return parar("Sem internet. Tente de novo quando conectar.");
+    ls.del(kSessao(id));
+  }
+  // sessão vencida: entra de novo com a senha
+  parar();
+  entrarOutraConta(conta.email, true);
+}
+async function entrarOutraConta(email, senhaVencida) {
+  if (S.user) {
+    await pararEnvios();
+    S.contaAnterior = { id: S.user.id, email: S.user.email };
+  }
+  sairLocal();
+  S.trocandoConta = false;
+  S.adicionandoConta = true; S.emailSugerido = email || "";
+  render(); window.scrollTo(0, 0);
+  if (senhaVencida) toast("Digite a senha de " + email + " para entrar de novo.");
 }
 function sairLocal() {
   S.user = null; S.authOk = false; S.mode = "auth"; S.authTab = "entrar";
@@ -1835,6 +1962,7 @@ function aplicarPerfil(prof, loja) {
   S.profile = prof;
   S.loja = prof.loja ? (loja || (S.loja && S.loja.id === prof.loja ? S.loja : null)) : prof;
   S.config = { ...DEFAULT_CONFIG, ...((S.loja && S.loja.config) || prof.config || {}) };
+  nomearConta(prof);
   if (prof.status !== "ativo") S.mode = prof.status === "bloqueado" ? "bloqueado" : "pendente";
   else if (prof.loja && S.loja && S.loja.status && S.loja.status !== "ativo") S.mode = "bloqueado";
   else S.mode = "app";
@@ -1845,6 +1973,7 @@ async function carregarPerfil() {
   if (!S.user || S.mode === "recovery") return;
   const cache = ls.get(kCache());
   outbox = migrarOutbox(ls.get(kOutbox()) || []); ls.set(kOutbox(), outbox);
+  S.trocandoConta = false; // a fila agora é a desta conta
   S.clientes = new Map(); S.produtos = []; S.equipe = null; S.admin = null; S.backups = null; S.ultimaSync = 0;
   if (cache && cache.profile) {
     aplicarPerfil(cache.profile, cache.loja);
@@ -1859,7 +1988,7 @@ async function carregarPerfil() {
     app.innerHTML = `<div class="auth"><div class="card empty"><h3>Sem internet</h3><p>Abra o sistema uma vez com internet para baixar suas fichas para este aparelho. Depois ele funciona sem internet.</p></div></div>`;
     return;
   }
-  if (S.authOk) await sincronizar();
+  if (S.authOk) { if (sincronizando) await sincronizando; await sincronizar(); }
 }
 
 let sincronizando = null, opsFeitas = 0;
@@ -1869,8 +1998,10 @@ function sincronizar() {
 }
 async function _sincronizar() {
   if (!S.user || !S.authOk || S.mode === "recovery") return;
-  const feitasAntes = opsFeitas, antes = S.mode;
+  const feitasAntes = opsFeitas, antes = S.mode, uid = S.user.id;
+  const outra = () => !S.user || S.user.id !== uid || S.trocandoConta; // mudou de conta no meio
   const { data: prof, error } = await S.sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle();
+  if (outra()) return;
   if (error) {
     if (isNetErr(error) || isAuthErr(error)) {
       if (S.mode === "boot") erroConta("Sem internet. Confira a conexão e toque em Tentar de novo.");
@@ -1886,13 +2017,14 @@ async function _sincronizar() {
     if (r.error) return;
     loja = r.data || { id: prof.loja, status: "bloqueado" };
   }
-  if (S.mode === "recovery") return;
+  if (S.mode === "recovery" || outra()) return;
   aplicarPerfil(prof, loja);
   if (S.mode !== "app") { saveCache(); render(); return; }
   const [cl, pr] = await Promise.all([
     S.sb.from("clientes").select("*").order("nome"),
     S.sb.from("produtos").select("id,nome,cat,preco").order("nome"),
   ]);
+  if (outra()) return;
   if (cl.error || pr.error) {
     const e = cl.error || pr.error;
     if (antes !== "app") render();
@@ -1917,6 +2049,12 @@ const fetchComTempo = (url, opts = {}) => {
 };
 function entrarUsuario(user, autenticado) {
   const mudou = user.id !== (S.user && S.user.id);
+  if (mudou) {
+    S.tab = "hoje"; S.clienteId = null; S.rotaAberta = false; S.recebAberto = false; S.busca = ""; S.filtro = "todos";
+    document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-current", b.dataset.tab === "hoje" ? "page" : "false"));
+    closeSheet();
+  }
+  S.adicionandoConta = false; S.loginManual = false; S.emailSugerido = "";
   S.user = user;
   if (autenticado) { S.authOk = true; ls.set(K_LAST, { id: user.id, email: user.email, user_metadata: user.user_metadata || {} }); }
   if (S.mode === "recovery") return;
@@ -1946,7 +2084,12 @@ async function start() {
   });
   S.sb.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY") { S.user = session.user; S.authOk = true; S.mode = "recovery"; render(); return; }
-    if (session) { setTimeout(() => entrarUsuario(session.user, true), 0); return; }
+    if (session) {
+      lembrarConta(session);
+      // na tela de entrar com outra conta, a conta de antes renovando a sessão não volta sozinha
+      if (S.adicionandoConta && !S.loginManual) return;
+      setTimeout(() => entrarUsuario(session.user, true), 0); return;
+    }
     if (event === "SIGNED_OUT") setTimeout(sairLocal, 0);
   });
   let sess = null, err = null;

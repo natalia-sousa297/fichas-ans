@@ -15,13 +15,14 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/backups.sql`: cópias automáticas diárias
 - `supabase/logo.sql`: logo de cada loja
 - `supabase/rota.sql`: ordem da rota
-- `supabase/recebimento.sql`: rodar por último (guarda quem recebeu cada pagamento, para o recebimento do dia)
+- `supabase/recebimento.sql`: guarda quem recebeu cada pagamento, para o recebimento do dia
+- `supabase/cpf-vencimento.sql`: rodar por último (CPF e dia fixo de vencimento de cada cliente)
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql` e `supabase/recebimento.sql`.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql` e `supabase/cpf-vencimento.sql`.
 2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora` e `backup_restaurar`. Cada uma confere dentro dela quem está chamando.
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
 4. Criar um repositório no GitHub da usuária e publicar pelo GitHub Pages, a partir da raiz da branch `main`. O arquivo `.nojekyll` já está incluído.
@@ -48,6 +49,24 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. Essas travas valem no banco de dados, não só na tela.
 5. Para tirar o acesso, toque em **Remover**. Para devolver, **Devolver acesso**.
 6. Funcionário não paga licença. Se a loja for bloqueada, os funcionários dela também perdem o acesso.
+
+## CPF e vencimento das parcelas
+
+1. Em **Editar ficha** há o campo **CPF** (opcional). O sistema confere se o número é válido. O CPF aparece na ficha, no PDF da compra e na planilha, e dá para buscar o cliente pelo CPF.
+2. Também em **Editar ficha**, em **Vencimento das parcelas**, escolha para cada cliente:
+   - **A cada 30 dias** (o padrão da loja, definido em **Conta > Prazo**), ou
+   - **Todo dia X de cada mês** (ex.: todo dia 10). Nos meses mais curtos, o dia 29, 30 ou 31 cai no último dia do mês.
+3. Na hora da venda, o campo **Parcelas** já vem com a escolha do cliente e pode ser mudado ali; a mudança fica salva na ficha.
+4. Com dia fixo, o 1º vencimento sugerido é o primeiro dia escolhido que fique a pelo menos 15 dias da venda. Dá para trocar a data.
+5. Compras já lançadas não mudam sozinhas. Para acertar uma, abra a ficha, toque no lápis da compra e salve: as parcelas passam para o dia fixo.
+
+## Mudar de conta
+
+1. Em **Conta > Mudar de conta** ficam as contas que já entraram neste celular. Toque em **Usar** para passar para outra sem digitar a senha.
+2. **Entrar com outra conta** abre a tela de entrar. A conta atual continua guardada para voltar depois.
+3. Os clientes e os lançamentos de cada conta ficam separados. Lançamentos que ainda não foram enviados por falta de internet continuam guardados e são enviados quando aquela conta for aberta de novo.
+4. Mudar de conta precisa de internet. Se a conta ficou muito tempo sem uso, o sistema pede a senha dela de novo.
+5. **Sair desta conta** tira a conta do celular; para voltar a ela, é preciso digitar a senha.
 
 ## Recebimento do dia
 
