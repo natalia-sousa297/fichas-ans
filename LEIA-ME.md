@@ -50,6 +50,17 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 5. Para tirar o acesso, toque em **Remover**. Para devolver, **Devolver acesso**.
 6. Funcionário não paga licença. Se a loja for bloqueada, os funcionários dela também perdem o acesso.
 
+## Totais por mês, dia ou período
+
+1. Na tela **Visitas**, a dona vê o quadro **Ver totais por**: **Mês**, **Dia** ou **Período** (de uma data até outra).
+2. Os totais mudam conforme a escolha:
+   - **A receber**: parcelas que vencem no período e ainda não foram pagas. Escolhendo um mês que ainda vai chegar, dá para ver quanto vai entrar.
+   - **Recebido**: pagamentos registrados no período.
+   - **Vendido**: vendas lançadas no período.
+   - **Já vencido até hoje** não muda com o filtro: é tudo o que está atrasado.
+3. Logo abaixo aparece o saldo de todas as fichas.
+4. Quando o sistema é aberto, os totais começam no mês atual.
+
 ## CPF e vencimento das parcelas
 
 1. Em **Editar ficha** há o campo **CPF** (opcional). O sistema confere se o número é válido. O CPF aparece na ficha, no PDF da compra e na planilha, e dá para buscar o cliente pelo CPF.

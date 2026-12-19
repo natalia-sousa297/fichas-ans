@@ -329,7 +329,6 @@ const relDay = iso => {
 };
 const weekday = iso => toDate(iso).toLocaleDateString("pt-BR", { weekday: "long" });
 const longDate = iso => toDate(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
-const monthName = () => new Date().toLocaleDateString("pt-BR", { month: "long" });
 const digits = s => String(s || "").replace(/\D/g, "");
 const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const fichaNo = n => "Nº " + String(n || 0).padStart(4, "0");
@@ -737,11 +736,13 @@ function viewHoje() {
   const byDate = (a, b) => a.r.visita.localeCompare(b.r.visita) || (porRota ? compararRota(a.c, b.c) : a.c.nome.localeCompare(b.c.nome));
   atras.sort(byDate); hojeL.sort(byDate); prox.sort(byDate);
   const cobrar = [...atras, ...hojeL].sort((a, b) => compararRota(a.c, b.c));
-  const mes = hoje.slice(0, 7);
-  const aReceber = lista.reduce((s, x) => s + x.r.saldo, 0);
+  const per = periodo(), noPer = d => d && d >= per.ini && d <= per.fim;
+  const saldoTotal = lista.reduce((s, x) => s + x.r.saldo, 0);
   const vencido = lista.reduce((s, x) => s + x.r.vencido, 0);
-  const recebido = lista.reduce((s, x) => s + (x.c.pagamentos || []).filter(p => (p.data || "").startsWith(mes)).reduce((a, p) => a + p.valor, 0), 0);
-  const vendido = lista.reduce((s, x) => s + (x.c.compras || []).filter(v => (v.data || "").startsWith(mes)).reduce((a, v) => a + v.total, 0), 0);
+  // a receber no período: parcelas com vencimento no período que ainda não foram pagas
+  const aReceber = lista.reduce((s, x) => s + x.r.parcelas.filter(p => p.falta > 0 && noPer(p.venc)).reduce((a, p) => a + p.falta, 0), 0);
+  const recebido = lista.reduce((s, x) => s + (x.c.pagamentos || []).filter(p => noPer(p.data)).reduce((a, p) => a + p.valor, 0), 0);
+  const vendido = lista.reduce((s, x) => s + (x.c.compras || []).filter(v => noPer(v.data)).reduce((a, v) => a + v.total, 0), 0);
   const recHoje = recebimentosDoDia(hoje), totHoje = recHoje.reduce((s, x) => s + x.p.valor, 0);
   const sec = (titulo, arr, hot, vazio) => `<section class="section">
       <div class="section-h"><h2>${titulo}</h2><span class="count ${hot && arr.length ? "hot" : ""}">${arr.length}</span></div>
@@ -763,12 +764,14 @@ function viewHoje() {
         <div class="row"><button class="btn primary sm" data-action="enviar-copia">Enviar para o Drive</button><button class="btn ghost sm" data-action="lembrete-depois">Depois</button></div></div>` : "";
   return `<div class="today"><div class="eyebrow">${esc(lojaNome())} · ${esc(weekday(hoje))}</div><h1>${esc(longDate(hoje))}</h1></div>
     ${lembrete}
-    ${ehFunc() ? "" : `<div class="stats">
-      <div class="stat"><span class="eyebrow">A receber</span><b>${money(aReceber)}</b></div>
-      <div class="stat hot"><span class="eyebrow">Já vencido</span><b>${money(vencido)}</b></div>
-      <div class="stat good"><span class="eyebrow">Recebido em ${esc(monthName())}</span><b>${money(recebido)}</b></div>
-      <div class="stat"><span class="eyebrow">Vendido em ${esc(monthName())}</span><b>${money(vendido)}</b></div>
-    </div>`}
+    ${ehFunc() ? "" : `${filtroPeriodo()}
+    <div class="stats">
+      <div class="stat"><span class="eyebrow">A receber ${esc(per.rotulo)}</span><b>${money(aReceber)}</b></div>
+      <div class="stat good"><span class="eyebrow">Recebido ${esc(per.rotulo)}</span><b>${money(recebido)}</b></div>
+      <div class="stat"><span class="eyebrow">Vendido ${esc(per.rotulo)}</span><b>${money(vendido)}</b></div>
+      <div class="stat hot"><span class="eyebrow">Já vencido até hoje</span><b>${money(vencido)}</b></div>
+    </div>
+    <p class="small muted" style="margin:-4px 0 0">"A receber" são as parcelas que vencem ${esc(per.rotulo)} e ainda não foram pagas. Saldo de todas as fichas: <b>${money(saldoTotal)}</b>.</p>`}
     ${vazio ? "" : `<button class="card receb-btn" data-action="receb-abrir">
       <span class="ic">${I.cash}</span>
       <span class="grow"><span class="eyebrow">${ehFunc() ? "Você recebeu hoje" : "Recebido hoje"}</span><b>${money(totHoje)}</b><small>${recHoje.length ? recHoje.length + (recHoje.length === 1 ? " pagamento" : " pagamentos") : "Nenhum pagamento ainda"}</small></span>
@@ -865,6 +868,46 @@ function viewRecebimento() {
       <button class="btn grow" data-action="receb-copiar">Copiar</button>
     </div>` : ""}
     ${!ehFunc() && todos.some(x => !x.p.por) ? `<p class="small muted" style="margin:0">"Sem registro" são pagamentos lançados antes desta opção existir: neles o sistema não guardou quem recebeu.</p>` : ""}`;
+}
+
+/* ---------- filtro de período dos totais ---------- */
+const nomeMes = m => { const [y, mm] = m.split("-").map(Number); const n = new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long" }); return y === new Date().getFullYear() ? n : `${n} de ${y}`; };
+function periodo() {
+  const P = S.per || {}, hoje = today();
+  if (P.tipo === "dia") { const d = P.dia || hoje; return { ini: d, fim: d, rotulo: d === hoje ? "hoje" : "em " + fmtDate(d) }; }
+  if (P.tipo === "periodo") {
+    let a = P.ini || hoje.slice(0, 8) + "01", b = P.fim || hoje;
+    if (b < a) [a, b] = [b, a];
+    return { ini: a, fim: b, rotulo: `de ${fmtDate(a)} a ${fmtDate(b)}` };
+  }
+  const m = P.mes || hoje.slice(0, 7), [y, mm] = m.split("-").map(Number);
+  return { ini: m + "-01", fim: isoOf(new Date(y, mm, 0)), rotulo: "em " + nomeMes(m) };
+}
+// meses com movimento, até 12 meses à frente (para ver o que vence)
+function mesesDoFiltro() {
+  const hoje = today().slice(0, 7);
+  let ini = hoje;
+  for (const c of S.clientes.values()) {
+    for (const v of c.compras || []) if (v.data && v.data.slice(0, 7) < ini) ini = v.data.slice(0, 7);
+    for (const p of c.pagamentos || []) if (p.data && p.data.slice(0, 7) < ini) ini = p.data.slice(0, 7);
+  }
+  const out = [];
+  let [y, m] = ini.split("-").map(Number);
+  const [yf, mf] = hoje.split("-").map(Number), fim = (yf + 1) * 12 + mf - 1;
+  while (y * 12 + m - 1 <= fim && out.length < 120) { out.push(`${y}-${pad2(m)}`); m++; if (m > 12) { m = 1; y++; } }
+  return out.reverse();
+}
+function filtroPeriodo() {
+  const P = S.per || {}, tipo = P.tipo || "mes", hoje = today();
+  const chip = (t, n) => `<button class="chip" data-action="per-tipo" data-t="${t}" aria-pressed="${tipo === t}">${n}</button>`;
+  let campos;
+  if (tipo === "dia") campos = `<input id="per-dia" class="input" type="date" value="${esc(P.dia || hoje)}" aria-label="Dia">`;
+  else if (tipo === "periodo") { const r = periodo(); campos = `<div class="grid2"><div class="field"><label for="per-ini">De</label><input id="per-ini" class="input" type="date" value="${esc(r.ini)}"></div><div class="field"><label for="per-fim">Até</label><input id="per-fim" class="input" type="date" value="${esc(r.fim)}"></div></div>`; }
+  else { const sel = P.mes || hoje.slice(0, 7); campos = `<select id="per-mes" class="input" aria-label="Mês">${mesesDoFiltro().map(m => `<option value="${m}" ${m === sel ? "selected" : ""}>${esc(nomeMes(m).replace(/^./, x => x.toUpperCase()))}${m === hoje.slice(0, 7) ? " (este mês)" : ""}</option>`).join("")}</select>`; }
+  return `<div class="card pad periodo" style="display:grid;gap:8px">
+    <div class="row"><span class="eyebrow grow">Ver totais por</span><div class="chips" role="group" aria-label="Ver totais por">${chip("mes", "Mês")}${chip("dia", "Dia")}${chip("periodo", "Período")}</div></div>
+    ${campos}
+  </div>`;
 }
 
 /* ---------- rota ---------- */
@@ -1768,6 +1811,7 @@ app.addEventListener("click", async e => {
     case "enviar-copia": enviarCopia(); break;
     case "logo-remover": salvarLogo(null); break;
     case "modo-visitas": ls.set(kModoVisitas(), b.dataset.m); render(); break;
+    case "per-tipo": S.per = { ...(S.per || {}), tipo: b.dataset.t }; render(); break;
     case "receb-abrir": S.recebAberto = true; S.recebData = today(); S.recebQuem = ""; render(); window.scrollTo(0, 0); if (!ehFunc() && !S.equipe) carregarEquipe(); break;
     case "receb-fechar": S.recebAberto = false; render(); window.scrollTo(0, 0); break;
     case "receb-dia": { const d = addDays(S.recebData || today(), +b.dataset.d); S.recebData = d > today() ? today() : d; render(); break; }
@@ -1811,6 +1855,8 @@ app.addEventListener("click", async e => {
   }
 });
 app.addEventListener("change", e => {
+  const id = e.target.id;
+  if (/^per-(mes|dia|ini|fim)$/.test(id)) { S.per = { ...(S.per || {}), [id.slice(4)]: e.target.value }; render(); return; }
   if (e.target.id === "receb-data") { const v = e.target.value; S.recebData = !v ? today() : v > today() ? today() : v; render(); }
 });
 app.addEventListener("input", e => {
