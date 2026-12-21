@@ -18,14 +18,15 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/recebimento.sql`: guarda quem recebeu cada pagamento, para o recebimento do dia
 - `supabase/cpf-vencimento.sql`: CPF e dia fixo de vencimento de cada cliente
 - `supabase/financeiro.sql`: aba Financeiro, só para a administração
-- `supabase/contas-e-avisos.sql`: rodar por último (contas a pagar e aviso diário no celular)
+- `supabase/contas-e-avisos.sql`: contas a pagar e aviso diário no celular
+- `supabase/meu-salario.sql`: rodar por último (plano do "Meu salário", só para a administração)
 - `supabase/functions/aviso-diario/index.ts`: função que envia o aviso no celular, chamada de hora em hora pelo banco
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql` e `supabase/contas-e-avisos.sql`.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql`, `supabase/contas-e-avisos.sql` e `supabase/meu-salario.sql`.
    Depois publicar a função `supabase/functions/aviso-diario` (sem exigir login, verify_jwt = false), gerar um par de chaves VAPID e preencher uma vez a tabela `push_config` como explicado em `contas-e-avisos.sql`. A chave pública vai em `config.js` (`vapidPublica`). A chave privada e o segredo ficam só no banco, nunca no repositório.
 2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora`, `backup_restaurar` e `push_inscrever`. Cada uma confere dentro dela quem está chamando. Também são esperados: `push_config` sem regras (de propósito, só o servidor lê) e `pg_net` no esquema public (a extensão não pode ser movida).
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
@@ -70,6 +71,15 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 3. **Pagar**: toque uma vez, confira o valor e toque de novo em **Confirmar**. A conta vira uma saída no Financeiro. Se ela repete todo mês, a do mês seguinte é criada sozinha.
 4. **Desfazer** (em "Pagas") volta a conta para a lista e apaga a saída e a conta do mês seguinte criada no pagamento.
 5. **Agenda**: abre o Google Agenda com o lembrete já preenchido (mensal, se a conta repete). É só tocar em Salvar lá.
+
+## Meu salário (dentro do Financeiro, só a administração)
+
+1. No topo do Financeiro, toque em **Meu salário**.
+2. **Ajustar**: coloque o salário fixo do mês, quanto do que entra é para repor mercadoria (de cada R$ 100 vendidos, quanto custou o produto) e quanto guardar de reserva para atrasos.
+3. A tela mostra o que entrou no mês e para onde vai: mercadoria, contas da empresa (pagas e a pagar), reserva, o que você tirou e o que sobra. Em cima aparece **quanto ainda pode tirar**. Fica vermelho se você tirou mais do que a empresa aguentou.
+4. **Tirar salário** lança uma saída com a categoria "Meu salário", já com o valor que pode tirar. **Gasto pessoal** é para coisa sua paga com dinheiro da empresa: conta como parte do salário.
+5. Compras de mercadoria: use a categoria **Mercadoria** (ou Fornecedores). Entradas com a categoria "Saldo inicial" ou "Ajuste" não contam como recebido.
+6. As lojas que usam o sistema não veem nada disso.
 
 ## Aviso no celular
 
