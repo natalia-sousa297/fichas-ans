@@ -47,6 +47,15 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. Você abre **Conta > Licenças** e toca em **Liberar**. O acesso vale para sempre: é pagamento único.
 5. Se precisar, dá para **Bloquear** o acesso depois.
 
+## Venda à vista (todas as contas)
+- Na tela **Visitas**, o botão **Venda à vista** abre duas opções:
+  - **Sem ficha (venda na rua)**: a venda fica guardada numa ficha especial da loja chamada "Vendas à vista (sem ficha)". Dá para escrever o nome de quem comprou, se quiser.
+  - **Para um cliente que já tem ficha**: digite o nome do cliente.
+- Na ficha do cliente também tem o botão **Venda à vista para ...**. Em **Nova venda** dá para escolher **A prazo** ou **À vista**.
+- Na venda à vista não tem vencimento nem parcelas: escolhe a forma de pagamento (dinheiro, PIX ou cartão) e o valor já entra como recebido no dia. Aparece no "Recebido hoje", no "Vendido" e no Financeiro, junto com os recebidos das fichas.
+- Não muda o saldo nem as parcelas que o cliente já devia. Excluir a venda à vista também tira o pagamento dela.
+- Como fica gravado: a compra tem `avista: true` (e `comprador`, se tiver nome), e o pagamento tem `venda` com o id da compra. A ficha especial tem o id `a715a000` + o resto do id da loja. O aviso no celular (`supabase/functions/aviso-diario`) faz a mesma conta.
+
 ## Funcionários
 
 1. A dona abre **Conta > Funcionários** e cadastra o nome e o e-mail do funcionário.

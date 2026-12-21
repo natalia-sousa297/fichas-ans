@@ -234,6 +234,9 @@ td.r, th.r { text-align: right; }
 .line-item { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
 .line-item .li-row { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 8px; }
 .line-item .li-row3 { display: grid; grid-template-columns: 72px minmax(0,1fr) 84px; gap: 8px; }
+.v-avista .line-item .li-row3 { grid-template-columns: 72px minmax(0,1fr); }
+.v-avista .line-item [data-f="vezes"], .v-avista .line-item .field:has(> [data-f="vezes"]) { display: none; }
+.avista-btn { justify-content: center; border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .li-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; }
 .li-sub { font-variant-numeric: tabular-nums; font-weight: 700; }
 .ev-btns { grid-column: 2 / -1; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -398,15 +401,26 @@ const tabsEl = document.getElementById("tabs");
 const lojaNome = () => (S.loja && S.loja.loja_nome) || (S.profile && S.profile.loja_nome) || "sua loja";
 
 /* ---------- cálculos da ficha ---------- */
+function avistaPagas(c) {
+  const ligados = new Set((c.pagamentos || []).filter(p => p.venda).map(p => p.venda));
+  return new Set((c.compras || []).filter(v => v.avista && ligados.has(v.id)).map(v => v.id));
+}
+/* venda à vista sem ficha (na rua): fica numa ficha especial da loja */
+const AVISTA_NOME = "Vendas à vista (sem ficha)";
+const lojaIdAtual = () => (S.loja && S.loja.id) || S.user.id;
+const avistaCid = () => "a715a000" + lojaIdAtual().slice(8);
+const ehAvistaCli = c => !!c && c.id === avistaCid();
 function resumo(c) {
   const compras = c.compras || [], pagamentos = c.pagamentos || [];
   const total = compras.reduce((s, v) => s + (v.total || 0), 0);
   const pago = pagamentos.reduce((s, p) => s + (p.valor || 0), 0);
   const saldo = Math.max(0, total - pago);
   const hoje = today();
-  const parcelas = compras.flatMap(v => (v.parcelas || []).map(p => ({ ...p, vendaId: v.id, vendaData: v.data })))
+  // venda à vista: o pagamento ligado a ela quita só ela, sem mexer nas parcelas das outras compras
+  const pagas = avistaPagas(c);
+  const parcelas = compras.filter(v => !pagas.has(v.id)).flatMap(v => (v.parcelas || []).map(p => ({ ...p, vendaId: v.id, vendaData: v.data })))
     .sort((a, b) => a.venc.localeCompare(b.venc) || a.vendaData.localeCompare(b.vendaData));
-  let resto = pago;
+  let resto = pagamentos.filter(p => !(p.venda && pagas.has(p.venda))).reduce((s, p) => s + (p.valor || 0), 0);
   for (const p of parcelas) {
     p.pago = Math.min(resto, p.valor); resto -= p.pago;
     p.falta = p.valor - p.pago;
@@ -829,6 +843,7 @@ function viewHoje() {
       <div class="stat hot"><span class="eyebrow">Já vencido até hoje</span><b>${money(vencido)}</b></div>
     </div>
     <p class="small muted" style="margin:-4px 0 0">"A receber" são as parcelas que vencem ${esc(per.rotulo)} e ainda não foram pagas. Saldo de todas as fichas: <b>${money(saldoTotal)}</b>.</p>`}
+    ${podeVender() ? `<button class="btn avista-btn" data-action="avista-abrir">${I.cart} Venda à vista</button>` : ""}
     ${vazio ? "" : `<button class="card receb-btn" data-action="receb-abrir">
       <span class="ic">${I.cash}</span>
       <span class="grow"><span class="eyebrow">${ehFunc() ? "Você recebeu hoje" : "Recebido hoje"}</span><b>${money(totHoje)}</b><small>${recHoje.length ? recHoje.length + (recHoje.length === 1 ? " pagamento" : " pagamentos") : "Nenhum pagamento ainda"}</small></span>
@@ -1532,6 +1547,7 @@ function viewFicha(c) {
       <div><div class="lbl">Saldo devedor</div><div class="big">${money(r.saldo)}</div></div>
       <div class="side">${r.vencido ? `<span class="late">Vencido: <b>${money(r.vencido)}</b></span>` : ""}<span>Comprou: <b>${money(r.total)}</b></span><span>Pagou: <b>${money(r.pago)}</b></span></div>
     </div>
+    ${podeVender() && !ehAvistaCli(c) ? `<button class="btn sm" data-action="venda-avista" data-id="${esc(c.id)}" style="justify-self:start">${I.cash} Venda à vista para ${esc(c.nome.split(" ")[0])}</button>` : ""}
     <div class="actions" ${podeVender() ? "" : 'style="grid-template-columns:repeat(2,minmax(0,1fr))"'}>
       ${podeVender() ? `<button class="btn primary" data-action="venda" data-id="${esc(c.id)}">${I.cart} Nova venda</button>` : ""}
       <button class="btn sun" data-action="pagamento" data-id="${esc(c.id)}" ${r.saldo ? "" : "disabled"}>${I.cash} Receber</button>
@@ -1547,9 +1563,9 @@ function viewFicha(c) {
       <tbody>${parcelasVis.map(p => `<tr><td>${fmtDate(p.venc, true)}</td><td class="r">${money(p.valor)}</td><td class="r">${p.falta ? money(p.falta) : "—"}</td><td class="r">${statusPill(p)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
     <section class="section"><div class="section-h"><h2>Histórico</h2><span class="count">${eventos.length}</span></div>
       ${eventos.length ? `<div class="card tl">${eventos.map(e => e.t === "buy" ? `<div class="ev buy"><div class="ic">${I.cart}</div>
-          <div class="body"><b>Compra · ${fmtDate(e.data, true)}</b>
+          <div class="body"><b>${e.v.avista ? "Compra à vista" : "Compra"} · ${fmtDate(e.data, true)}${e.v.comprador ? " · " + esc(e.v.comprador) : ""}</b>
             <ul>${(e.v.itens || []).map(it => `<li>${esc(fmtQtd(it.qtd))} × ${esc(it.nome)} (${esc(CATS[it.cat] || "")}) — ${money(Math.round(it.qtd * it.preco))}${(it.vezes || 1) > 1 ? " em " + it.vezes + "x" : ""}</li>`).join("")}</ul>
-            <div class="small muted" style="margin-top:4px">${(e.v.parcelas || []).map(p => `${fmtDate(p.venc)}: ${money(p.valor)}`).join(" · ")}</div></div>
+            <div class="small muted" style="margin-top:4px">${e.v.avista ? "Pago na hora" : (e.v.parcelas || []).map(p => `${fmtDate(p.venc)}: ${money(p.valor)}`).join(" · ")}</div></div>
           <div class="amt"><span>${money(e.v.total)}</span></div><div class="ev-btns"><button class="btn sm" data-action="resumo-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}">Resumo</button>${ehFunc() ? "" : `<button class="btn ghost sm" data-action="edit-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}" aria-label="Editar compra">${I.edit}</button>${delBtn("del-venda", c.id, e.v.id)}`}</div></div>`
         : `<div class="ev pay"><div class="ic">${I.cash}</div>
           <div class="body"><b>Pagamento · ${fmtDate(e.data, true)}${e.p.forma ? " · " + esc(FORMAS[e.p.forma] || e.p.forma) : ""}</b>${e.p.obs ? `<div class="small muted">${esc(e.p.obs)}</div>` : ""}</div>
@@ -1951,8 +1967,10 @@ function formCliente(c) {
 }
 
 /* Venda (nova ou edição) */
-function formVenda(c, venda) {
-  const editando = !!venda, diaCli = diaVencDe(c);
+function formVenda(c, venda, modo = {}) {
+  const editando = !!venda, diaCli = diaVencDe(c), semFicha = ehAvistaCli(c);
+  let avista = editando ? !!venda.avista : !!(modo.avista || semFicha);
+  const travado = editando || semFicha; // à vista ou a prazo não muda depois de lançada
   const novoItem = () => ({ k: rid(), nome: "", cat: "sacolao", qtd: "1", preco: "", vezes: vezesPadrao("sacolao", S.config), vezesTocado: false });
   const draft = editando ? {
     data: venda.data,
@@ -1964,22 +1982,37 @@ function formVenda(c, venda) {
   if (!draft.itens.length) draft.itens.push(novoItem());
   const opts = S.produtos.map(p => `<option value="${esc(p.nome)}">${esc(CATS[p.cat])} · ${money(p.preco)}</option>`).join("");
   const vezesOpts = sel => Array.from({ length: 12 }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>${n}x</option>`).join("");
-  openSheet((editando ? "Editar compra · " : "Nova venda · ") + c.nome.split(" ")[0], `
+  const ligado = editando ? (c.pagamentos || []).find(p => p.venda === venda.id) : null;
+  const formaIni = (ligado && ligado.forma) || ls.get(kForma()) || "dinheiro";
+  const titulo = semFicha ? (editando ? "Editar venda à vista" : "Venda à vista (sem ficha)") : (editando ? (avista ? "Editar venda à vista · " : "Editar compra · ") : "Nova venda · ") + (semFicha ? "" : c.nome.split(" ")[0]);
+  openSheet(titulo, `
     <datalist id="dl-prod">${opts}</datalist>
+    ${travado ? (avista ? `<p class="small muted" style="margin:0">Venda <b>à vista</b>: o pagamento já entra como recebido${semFicha ? "" : " e não fica nada para cobrar na ficha"}.</p>` : "")
+      : `<div class="seg" role="group" aria-label="Tipo de venda" id="v-tipo"><button type="button" data-tp="prazo" aria-pressed="${!avista}">A prazo (na ficha)</button><button type="button" data-tp="avista" aria-pressed="${avista}">À vista</button></div>`}
+    ${semFicha ? `<div class="field"><label for="v-comprador">Nome de quem comprou (se quiser)</label><input id="v-comprador" class="input" value="${esc(editando ? venda.comprador || "" : "")}" placeholder="Ex.: Maria da feira" autocomplete="off"></div>` : ""}
     <div class="grid2">
       <div class="field"><label for="v-data">Data da venda</label><input id="v-data" class="input" type="date" value="${draft.data}"></div>
-      <div class="field"><label for="v-venc">1º vencimento</label><input id="v-venc" class="input" type="date" value="${draft.venc}"></div>
+      <div class="field" data-prazo><label for="v-venc">1º vencimento</label><input id="v-venc" class="input" type="date" value="${draft.venc}"></div>
     </div>
-    <div class="field"><label for="v-dia">Parcelas</label><select id="v-dia" class="input">${opcoesVenc(draft.dia, S.config)}</select></div>
+    <div class="field" data-prazo><label for="v-dia">Parcelas</label><select id="v-dia" class="input">${opcoesVenc(draft.dia, S.config)}</select></div>
+    <div class="field" data-avista><span class="lbl-txt">Forma de pagamento</span><div class="chips" role="group" aria-label="Forma de pagamento" id="v-forma">
+      ${Object.entries(FORMAS).map(([k, n]) => `<button type="button" class="chip" data-fm="${k}" aria-pressed="${formaIni === k}">${n}</button>`).join("")}
+    </div></div>
     <div id="v-itens" style="display:grid;gap:8px"></div>
     <div><button type="button" class="btn sm" id="v-add">${I.plus} Adicionar item</button></div>
     <div class="summary" id="v-sum"></div>
     ${editando && (c.pagamentos || []).length ? `<p class="small muted" style="margin:0">Os pagamentos já feitos continuam na ficha e são descontados das parcelas novas.</p>` : ""}
     <div class="err-msg" id="v-err" hidden></div>
-    <button type="submit" class="btn primary">${editando ? "Salvar alterações" : "Salvar venda na ficha"}</button>
+    <button type="submit" class="btn primary" id="v-ok">${editando ? "Salvar alterações" : "Salvar venda na ficha"}</button>
   `, form => {
     const box = form.querySelector("#v-itens"), sum = form.querySelector("#v-sum");
-    const subTxt = it => { const t = Math.round(parseQty(it.qtd) * parseMoney(it.preco)); const n = parseInt(it.vezes) || 1; return t ? `${money(t)}${n > 1 ? ` em ${n}x` : " em 1x"}` : money(0); };
+    const subTxt = it => { const t = Math.round(parseQty(it.qtd) * parseMoney(it.preco)); const n = parseInt(it.vezes) || 1; return avista ? money(t) : t ? `${money(t)}${n > 1 ? ` em ${n}x` : " em 1x"}` : money(0); };
+    const aplicaTipo = () => {
+      form.classList.toggle("v-avista", avista);
+      form.querySelectorAll("[data-prazo]").forEach(el => el.hidden = avista);
+      form.querySelectorAll("[data-avista]").forEach(el => el.hidden = !avista);
+      if (!editando) form.querySelector("#v-ok").textContent = avista ? "Salvar venda à vista" : "Salvar venda na ficha";
+    };
     const itemsHTML = () => draft.itens.map(it => `
       <div class="line-item" data-k="${it.k}">
         <div class="li-row">
@@ -1997,13 +2030,20 @@ function formVenda(c, venda) {
     const updateSum = () => {
       const its = parsed();
       const total = its.reduce((s, it) => s + Math.round(it.qtd * it.preco), 0);
+      if (avista) { sum.innerHTML = `<div class="tot"><span>Total à vista</span><span>${money(total)}</span></div><div class="small muted">Entra como recebido ${draft.data === today() ? "hoje" : "em " + fmtDate(draft.data, true)}.</div>`; return; }
       const venc = draft.venc || primeiroVencPadrao(draft.data, draft.dia, S.config);
       const parc = total ? gerarParcelas(its, venc, S.config, draft.dia) : [];
       sum.innerHTML = `<div class="tot"><span>Total</span><span>${money(total)}</span></div>
         ${parc.length ? `<div class="eyebrow" style="margin-top:4px">Vai cobrar</div>${parc.map((p, i) => `<div class="ln"><span>${i + 1}ª · ${fmtDate(p.venc, true)} <span class="muted">(${weekday(p.venc)})</span></span><b>${money(p.valor)}</b></div>`).join("")}` : `<div class="small muted">Preencha produto, quantidade e preço para ver as parcelas.</div>`}`;
     };
     const redraw = () => { box.innerHTML = itemsHTML(); updateSum(); };
-    redraw();
+    aplicaTipo(); redraw();
+    form.querySelectorAll("#v-tipo [data-tp]").forEach(b => b.addEventListener("click", () => {
+      avista = b.dataset.tp === "avista";
+      form.querySelectorAll("#v-tipo [data-tp]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      aplicaTipo(); redraw();
+    }));
+    form.querySelectorAll("#v-forma [data-fm]").forEach(b => b.addEventListener("click", () => form.querySelectorAll("#v-forma [data-fm]").forEach(x => x.setAttribute("aria-pressed", String(x === b)))));
     form.querySelector("#v-add").addEventListener("click", () => { draft.itens.push(novoItem()); redraw(); form.querySelector("#n-" + draft.itens[draft.itens.length - 1].k).focus(); });
     box.addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (!b) return; draft.itens = draft.itens.filter(i => i.k !== b.dataset.rm); redraw(); });
     const onField = e => {
@@ -2039,8 +2079,9 @@ function formVenda(c, venda) {
       e.preventDefault();
       const its = parsed(), er = form.querySelector("#v-err");
       if (!its.length) { er.textContent = "Adicione pelo menos um item com produto, quantidade e preço."; er.hidden = false; return; }
-      const venc = draft.venc || primeiroVencPadrao(draft.data, draft.dia, S.config);
       const total = its.reduce((s, it) => s + Math.round(it.qtd * it.preco), 0);
+      if (avista) return salvarAvista(its, total);
+      const venc = draft.venc || primeiroVencPadrao(draft.data, draft.dia, S.config);
       const nova = { id: editando ? venda.id : rid(), data: draft.data, itens: its, total, parcelas: gerarParcelas(its, venc, S.config, draft.dia) };
       const cur = S.clientes.get(c.id);
       closeSheet();
@@ -2055,6 +2096,52 @@ function formVenda(c, venda) {
       toast(editando ? "Compra atualizada" : "Venda de " + money(total) + " lançada");
       if (!editando) setTimeout(() => resumoVenda(S.clientes.get(c.id), nova.id, true), 250);
     });
+    function salvarAvista(its, total) {
+      const fb = form.querySelector('#v-forma [aria-pressed="true"]'), forma = fb ? fb.dataset.fm : "dinheiro";
+      ls.set(kForma(), forma);
+      const cEl = form.querySelector("#v-comprador"), comprador = cEl ? cEl.value.trim() : "";
+      const itens = its.map(it => ({ ...it, vezes: 1 }));
+      const nova = { id: editando ? venda.id : rid(), data: draft.data, itens, total, avista: true, parcelas: [{ venc: draft.data, valor: total }] };
+      if (comprador) nova.comprador = comprador;
+      const obs = "Venda à vista" + (comprador ? " · " + comprador : "");
+      closeSheet();
+      enviar({ k: "venda", cid: c.id, venda: nova });
+      const cur = S.clientes.get(c.id), antigo = (cur.pagamentos || []).find(p => p.venda === nova.id);
+      if (!antigo || antigo.valor !== total || antigo.data !== nova.data || antigo.forma !== forma || antigo.obs !== obs) {
+        if (antigo) enviar({ k: "pag-", cid: c.id, id: antigo.id });
+        enviar({ k: "pag+", cid: c.id, pag: { id: rid(), data: nova.data, valor: total, obs, forma, em: new Date().toISOString(), por: S.user.id, venda: nova.id } });
+      }
+      toast(editando ? "Venda à vista atualizada" : "Venda à vista de " + money(total) + " lançada");
+      if (!editando) setTimeout(() => resumoVenda(S.clientes.get(c.id), nova.id, true), 250);
+    }
+  });
+}
+
+/* venda à vista: escolher o cliente ou vender sem ficha */
+function formAvista() {
+  const nomes = [...S.clientes.values()].filter(c => !ehAvistaCli(c)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  openSheet("Venda à vista", `
+    <p class="small muted" style="margin:0">Para quem comprou e pagou na hora. O valor já entra como recebido no dia.</p>
+    <button type="button" class="btn primary" id="av-rua">${I.cart} Sem ficha (venda na rua)</button>
+    <div class="eyebrow" style="margin-top:4px">Ou para um cliente que já tem ficha</div>
+    <datalist id="dl-cli">${nomes.map(c => `<option value="${esc(c.nome)}">${esc(enderecoLinha(c))}</option>`).join("")}</datalist>
+    <div class="field"><label for="av-cli">Nome do cliente</label><input id="av-cli" class="input" list="dl-cli" placeholder="Digite o nome" autocomplete="off"></div>
+    <div class="err-msg" id="av-err" hidden></div>
+    <button type="submit" class="btn">Continuar com este cliente</button>
+  `, form => {
+    form.querySelector("#av-rua").addEventListener("click", () => {
+      const id = avistaCid();
+      if (!S.clientes.has(id)) enviar({ k: "cli", cid: id, criar: true, campos: { nome: AVISTA_NOME, obs: "Ficha criada pelo app para guardar as vendas à vista sem ficha.", criado_em: today() } });
+      formVenda(S.clientes.get(id), null, { avista: true });
+    });
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const v = norm(form.querySelector("#av-cli").value.trim()), er = form.querySelector("#av-err");
+      const achados = nomes.filter(c => norm(c.nome) === v);
+      const c = achados[0] || (v ? (nomes.filter(c => norm(c.nome).includes(v)).length === 1 ? nomes.find(c => norm(c.nome).includes(v)) : null) : null);
+      if (!c) { er.textContent = v ? "Não achei esse cliente. Escolha um nome da lista." : "Digite o nome do cliente ou use \"Sem ficha\"."; er.hidden = false; return; }
+      formVenda(c, null, { avista: true });
+    });
   });
 }
 
@@ -2063,8 +2150,9 @@ const pm = c => money(c).replace(/ /g, " ");
 const slug = s => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cliente";
 function textoResumo(c, v) {
   const r = resumo(c);
-  const linhas = [`*${lojaNome()}*`, `Resumo da compra de ${fmtDate(v.data, true)}`, `Cliente: ${c.nome}`, ""];
+  const linhas = [`*${lojaNome()}*`, `Resumo da compra de ${fmtDate(v.data, true)}`, ehAvistaCli(c) ? (v.comprador ? `Cliente: ${v.comprador}` : "") : `Cliente: ${c.nome}`, ""].filter((x, i) => x || i === 3);
   for (const it of v.itens || []) linhas.push(`${fmtQtd(it.qtd)} x ${it.nome}: ${pm(Math.round(it.qtd * it.preco))}${(it.vezes || 1) > 1 ? ` (${it.vezes}x)` : ""}`);
+  if (v.avista) { linhas.push("", `*Total: ${pm(v.total)}*`, "Pago à vista. Obrigado!"); if (!ehAvistaCli(c) && r.saldo) linhas.push("", `Saldo total da ficha hoje: ${pm(r.saldo)}`); return linhas.join("\n"); }
   linhas.push("", `*Total: ${pm(v.total)}*`, "", "Parcelas:");
   (v.parcelas || []).forEach((p, i) => linhas.push(`${i + 1}ª ${fmtDate(p.venc, true)}: ${pm(p.valor)}`));
   linhas.push("", `Saldo total da ficha hoje: ${pm(r.saldo)}`);
@@ -2075,15 +2163,15 @@ function resumoVenda(c, vendaId, recemLancada) {
   const v = (c.compras || []).find(x => x.id === vendaId); if (!v) return;
   const r = resumo(c);
   const tel = digits(c.telefone), waNum = tel ? (tel.length <= 11 ? "55" + tel : tel) : "";
-  const wa = `https://wa.me/${waNum}?text=${encodeURIComponent(textoResumo(c, v))}`;
+  const wa = `https://wa.me/${ehAvistaCli(c) ? "" : waNum}?text=${encodeURIComponent(textoResumo(c, v))}`;
   openSheet(recemLancada ? "Venda lançada · resumo" : "Resumo da compra", `
     <div class="summary">
-      <div class="ln"><b>${esc(c.nome)}</b><span class="muted">${fmtDate(v.data, true)}</span></div>
+      <div class="ln"><b>${esc(ehAvistaCli(c) ? v.comprador || "Venda à vista" : c.nome)}</b><span class="muted">${fmtDate(v.data, true)}</span></div>
       ${(v.itens || []).map(it => `<div class="ln"><span>${esc(fmtQtd(it.qtd))} × ${esc(it.nome)}${(it.vezes || 1) > 1 ? ` <span class="muted">(${it.vezes}x)</span>` : ""}</span><span>${money(Math.round(it.qtd * it.preco))}</span></div>`).join("")}
       <div class="tot" style="border-top:1px solid var(--line);padding-top:6px"><span>Total</span><span>${money(v.total)}</span></div>
-      <div class="eyebrow" style="margin-top:4px">Parcelas</div>
-      ${(v.parcelas || []).map((p, i) => `<div class="ln"><span>${i + 1}ª · ${fmtDate(p.venc, true)}</span><span>${money(p.valor)}</span></div>`).join("")}
-      <div class="ln muted" style="border-top:1px solid var(--line);padding-top:6px"><span>Saldo total da ficha hoje</span><b>${money(r.saldo)}</b></div>
+      ${v.avista ? `<div class="ln" style="color:var(--accent)"><b>Pago à vista</b><b>${money(v.total)}</b></div>` : `<div class="eyebrow" style="margin-top:4px">Parcelas</div>
+      ${(v.parcelas || []).map((p, i) => `<div class="ln"><span>${i + 1}ª · ${fmtDate(p.venc, true)}</span><span>${money(p.valor)}</span></div>`).join("")}`}
+      ${ehAvistaCli(c) ? "" : `<div class="ln muted" style="border-top:1px solid var(--line);padding-top:6px"><span>Saldo total da ficha hoje</span><b>${money(r.saldo)}</b></div>`}
     </div>
     <div class="row">
       <button type="button" class="btn primary grow" id="rs-pdf">${I.dl} Baixar PDF</button>
@@ -2120,11 +2208,12 @@ async function gerarPDF(c, v) {
   doc.text("RESUMO DA COMPRA", W - M, 17, { align: "right" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(10);
   doc.text("Data: " + fmtDate(v.data, true), W - M, 24, { align: "right" });
-  doc.text("Ficha " + fichaNo(c.numero), W - M, 30, { align: "right" });
+  const semFicha = ehAvistaCli(c);
+  doc.text(semFicha ? "Venda à vista" : "Ficha " + fichaNo(c.numero), W - M, 30, { align: "right" });
   let y = 54;
-  doc.setTextColor(...GREEN); doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.text(c.nome, M, y);
+  doc.setTextColor(...GREEN); doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.text(semFicha ? v.comprador || "Venda à vista" : c.nome, M, y);
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...GRAY);
-  const end = enderecoCompleto(c);
+  const end = semFicha ? "" : enderecoCompleto(c);
   if (end) { y += 6; doc.text(doc.splitTextToSize(end, W - 2 * M), M, y); }
   if (c.telefone) { y += 5; doc.text(c.telefone, M, y); }
   if (c.cpf) { y += 5; doc.text("CPF " + fmtCPF(c.cpf), M, y); }
@@ -2147,14 +2236,19 @@ async function gerarPDF(c, v) {
   doc.text("Total", cP, y + 1); doc.text(pm(v.total), cT, y + 1, { align: "right" });
   y += 14;
   if (y > 230) { doc.addPage(); y = 20; }
+  if (v.avista) {
+    doc.setFontSize(13); doc.setTextColor(...GREEN); doc.text("PAGO À VISTA", M, y); y += 8;
+  } else {
   doc.setFontSize(8.5); doc.setTextColor(...GRAY); doc.text("PARCELAS", M, y); y += 6;
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...GREEN);
   (v.parcelas || []).forEach((p, i) => {
     if (y > 270) { doc.addPage(); y = 20; }
     doc.text(`${i + 1}ª parcela - vence em ${fmtDate(p.venc, true)}`, M, y); doc.text(pm(p.valor), cT, y, { align: "right" }); y += 6.5;
   });
+  }
   y += 6;
   if (y > 255) { doc.addPage(); y = 20; }
+  if (!semFicha) {
   doc.setFillColor(245, 245, 243); doc.roundedRect(M, y, W - 2 * M, 20, 3, 3, "F");
   doc.setFontSize(8.5); doc.setFont("helvetica", "bold"); doc.setTextColor(...GRAY);
   doc.text("SITUAÇÃO DA SUA FICHA EM " + fmtDate(today(), true), M + 5, y + 7);
@@ -2162,10 +2256,11 @@ async function gerarPDF(c, v) {
   doc.text(`Comprou ${pm(r.total)}  ·  Pagou ${pm(r.pago)}`, M + 5, y + 14);
   doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(...GREEN);
   doc.text("Saldo " + pm(r.saldo), W - M - 5, y + 13, { align: "right" });
+  }
   doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(M, 282, W - M, 282);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GRAY);
   doc.text(`${lojaNome()}  ·  emitido em ${fmtDate(today(), true)}`, W / 2, 287, { align: "center" });
-  const filename = `compra-${slug(c.nome)}-${v.data}.pdf`;
+  const filename = `compra-${slug(semFicha ? v.comprador || "a-vista" : c.nome)}-${v.data}.pdf`;
   baixar(filename, doc.output("blob"));
 }
 
@@ -2265,12 +2360,14 @@ function confirmDel(c, tipo, itemId) {
   const it = isVenda ? (c.compras || []).find(v => v.id === itemId) : (c.pagamentos || []).find(p => p.id === itemId);
   if (!it) return;
   openSheet(isVenda ? "Excluir compra" : "Excluir pagamento", `
-    <p style="margin:0">Excluir ${isVenda ? "a compra" : "o pagamento"} de <b>${money(isVenda ? it.total : it.valor)}</b> do dia ${fmtDate(it.data, true)}? O saldo da ficha será recalculado.</p>
+    <p style="margin:0">Excluir ${isVenda ? (it.avista ? "a venda à vista" : "a compra") : "o pagamento"} de <b>${money(isVenda ? it.total : it.valor)}</b> do dia ${fmtDate(it.data, true)}? ${isVenda && it.avista ? "O pagamento dela também sai do recebido." : "O saldo da ficha será recalculado."}</p>
     <div class="row"><button type="submit" class="btn danger armed grow">Excluir</button><button type="button" class="btn" data-close="1">Cancelar</button></div>
   `, form => form.addEventListener("submit", e => {
     e.preventDefault();
     closeSheet();
     enviar(isVenda ? { k: "venda-", cid: c.id, id: itemId } : { k: "pag-", cid: c.id, id: itemId });
+    const lig = isVenda && it.avista ? (c.pagamentos || []).find(p => p.venda === itemId) : null;
+    if (lig) enviar({ k: "pag-", cid: c.id, id: lig.id });
     toast("Lançamento excluído");
   }));
 }
@@ -2311,6 +2408,8 @@ app.addEventListener("click", async e => {
     case "novo-cliente": formCliente(); break;
     case "editar": if (c) formCliente(c); break;
     case "venda": if (c) formVenda(c); break;
+    case "venda-avista": if (c) formVenda(c, null, { avista: true }); break;
+    case "avista-abrir": formAvista(); break;
     case "pagamento": if (c) formPagamento(c); break;
     case "visita": if (c) formVisita(c); break;
     case "del-venda": if (c) confirmDel(c, "venda", b.dataset.item); break;

@@ -21,9 +21,12 @@ function resumo(c: Cli, hoje: string) {
   const total = (c.compras || []).reduce((s, v) => s + (v.total || 0), 0);
   const pago = (c.pagamentos || []).reduce((s, p) => s + (p.valor || 0), 0);
   const saldo = Math.max(0, total - pago);
-  const parcelas = (c.compras || []).flatMap(v => (v.parcelas || []).map((p: any) => ({ venc: p.venc as string, valor: p.valor as number, vd: v.data as string })))
+  // venda à vista: o pagamento ligado a ela quita só ela
+  const ligados = new Set((c.pagamentos || []).filter(p => p.venda).map(p => p.venda));
+  const pagas = new Set((c.compras || []).filter(v => v.avista && ligados.has(v.id)).map(v => v.id));
+  const parcelas = (c.compras || []).filter(v => !pagas.has(v.id)).flatMap(v => (v.parcelas || []).map((p: any) => ({ venc: p.venc as string, valor: p.valor as number, vd: v.data as string })))
     .sort((a, b) => a.venc.localeCompare(b.venc) || String(a.vd).localeCompare(String(b.vd)));
-  let resto = pago;
+  let resto = (c.pagamentos || []).filter(p => !(p.venda && pagas.has(p.venda))).reduce((s, p) => s + (p.valor || 0), 0);
   const abertas: { venc: string; falta: number }[] = [];
   for (const p of parcelas) { const pg = Math.min(resto, p.valor); resto -= pg; if (p.valor - pg > 0) abertas.push({ venc: p.venc, falta: p.valor - pg }); }
   const vencido = abertas.filter(p => p.venc <= hoje).reduce((s, p) => s + p.falta, 0);
