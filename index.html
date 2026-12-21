@@ -125,6 +125,9 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .sal-box { display: grid; gap: 4px; border-left: 4px solid var(--accent); padding: 14px 16px; }
 .sal-box b { font-size: 26px; font-variant-numeric: tabular-nums; }
 .sal-box.ok b { color: var(--accent); } .sal-box.warn { border-left-color: var(--sun); } .sal-box.late { border-left-color: var(--danger); } .sal-box.late b { color: var(--danger); }
+.fin-conta-caixa { display: grid; gap: 4px; padding: 12px 14px; }
+.fin-conta-caixa .ln { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.fin-conta-caixa .tot { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-weight: 700; }
 .fin-cat { display: grid; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .fin-cat:first-child { border-top: 0; }
 .fin-cat .ln { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -964,8 +967,8 @@ function filtroPeriodo() {
 /* ---------- Financeiro (só a administração) ---------- */
 const kFinFichas = () => "fichas:fin-fichas";
 const finComFichas = () => ls.get(kFinFichas()) !== false;
-const CAT_SAIDA = ["Meu salário", "Gasto pessoal", "Mercadoria", "Fornecedores", "Contas", "Gasolina", "Parcela carro", "Aluguel", "Salários", "Impostos", "Mercado", "Outros"];
-const CAT_ENTRADA = ["Vendas", "Fichas", "Serviços", "Outros"];
+const CAT_SAIDA = ["Meu salário", "Gasto pessoal", "Mercadoria", "Fornecedores", "Contas", "Gasolina", "Parcela carro", "Aluguel", "Salários", "Impostos", "Mercado", "Ajuste de saldo", "Outros"];
+const CAT_ENTRADA = ["Vendas", "Fichas", "Serviços", "Ajuste de saldo", "Empréstimo", "Outros"];
 const mesAbrev = m => { const [y, mm] = m.split("-").map(Number); return new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""); };
 const mesLongo = m => { const [y, mm] = m.split("-").map(Number); const n = new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long" }); return n[0].toUpperCase() + n.slice(1) + " " + y; };
 const somaMes = (m, n) => { const [y, mm] = m.split("-").map(Number); const d = new Date(y, mm - 1 + n, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
@@ -1032,6 +1035,8 @@ function viewFinanceiro() {
   const ent = doMes.filter(x => x.tipo === "entrada").reduce((s, x) => s + x.valor, 0);
   const sai = doMes.filter(x => x.tipo === "saida").reduce((s, x) => s + x.valor, 0);
   const caixa = lanc.filter(x => x.data <= fim).reduce((s, x) => s + (x.tipo === "entrada" ? x.valor : -x.valor), 0);
+  const sobrou = caixa - (ent - sai); // o que restou no fim do mês anterior
+  const sinal = v => (v < 0 ? "−" : "") + money(Math.abs(v));
   // onde o dinheiro saiu: até 6 categorias, o resto em "Outras"
   const cats = new Map();
   for (const x of doMes) if (x.tipo === "saida") { const k = x.categoria || "Sem categoria"; cats.set(k, (cats.get(k) || 0) + x.valor); }
@@ -1058,6 +1063,13 @@ function viewFinanceiro() {
       <div class="stat out"><span class="eyebrow">Saídas do mês</span><b>${money(sai)}</b></div>
       <div class="stat ${ent - sai < 0 ? "out" : "good"}"><span class="eyebrow">Saldo do mês</span><b>${ent - sai < 0 ? "−" : ""}${money(Math.abs(ent - sai))}</b></div>
       <div class="stat"><span class="eyebrow">Saldo em caixa</span><b>${caixa < 0 ? "−" : ""}${money(Math.abs(caixa))}</b></div>
+    </div>
+    <div class="card fin-conta-caixa small">
+      <div class="ln"><span>Sobrou de ${esc(mesLongo(somaMes(mes, -1)).toLowerCase())}</span><b>${sinal(sobrou)}</b></div>
+      <div class="ln"><span>+ Entradas de ${esc(mesLongo(mes).toLowerCase())}</span><b>${money(ent)}</b></div>
+      <div class="ln"><span>− Saídas de ${esc(mesLongo(mes).toLowerCase())}</span><b>${money(sai)}</b></div>
+      <div class="ln tot"><span>= Saldo em caixa${mes === today().slice(0, 7) ? " hoje" : ` no fim de ${esc(mesLongo(mes).toLowerCase())}`}</span><b>${sinal(caixa)}</b></div>
+      <p class="muted" style="margin:6px 0 0">O dinheiro de verdade está diferente? Lance a diferença como entrada ou saída com a categoria <b>Ajuste de saldo</b>.</p>
     </div>
     ${viewContasPagar(mes)}
     <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada${planoSal().fichas_desde ? ` a partir de ${esc(fmtDate(planoSal().fichas_desde))}` : ""}</label>
@@ -1095,7 +1107,7 @@ function contaMes(mes, lanc, pl) {
   const sai = doMes.filter(x => x.tipo === "saida");
   const retirado = sai.filter(x => ehCat(x, CAT_RETIRADA)).reduce((s, x) => s + x.valor, 0);
   const mercGasto = sai.filter(x => ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
-  const despPagas = sai.filter(x => !ehCat(x, CAT_RETIRADA) && !ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
+  const despPagas = sai.filter(x => !ehCat(x, CAT_RETIRADA) && !ehCat(x, CAT_MERC) && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
   const ehAtual = mes === hoje.slice(0, 7);
   const despAbertas = S.cp.filter(c => !c.pago_em && c.vencimento <= fim && (c.vencimento >= ini || ehAtual)).reduce((s, c) => s + c.valor, 0);
   const merc = Math.round(rec * pl.merc / 100), reserva = Math.round(rec * pl.reserva / 100), desp = despPagas + despAbertas;

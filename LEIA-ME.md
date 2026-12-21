@@ -62,7 +62,8 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 3. O painel mostra entradas, saídas e saldo do mês, saldo em caixa (tudo até o fim do mês escolhido), gráfico dos últimos 12 meses, onde o dinheiro saiu por categoria, saldo por conta e a lista do mês.
 4. **Contar os recebimentos das fichas como entrada**: os pagamentos recebidos nas fichas entram sozinhos, um total por dia, como "Fichas". Desmarque se preferir lançar à mão.
 5. Para começar com o dinheiro que já existe, lance uma **Entrada** com a categoria "Saldo inicial".
-6. As cópias automáticas da madrugada guardam só as fichas. Para guardar o financeiro, use o botão **Planilha** de vez em quando.
+6. Abaixo dos totais aparece a conta do saldo: **sobrou do mês anterior + entradas do mês − saídas do mês = saldo em caixa**. Se o dinheiro de verdade estiver diferente, lance a diferença com a categoria **Ajuste de saldo** (não conta como ganho nem como despesa no Meu salário).
+7. As cópias automáticas da madrugada guardam só as fichas. Para guardar o financeiro, use o botão **Planilha** de vez em quando.
 
 ## Contas a pagar (dentro do Financeiro)
 
