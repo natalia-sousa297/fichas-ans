@@ -125,6 +125,9 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .sal-box { display: grid; gap: 4px; border-left: 4px solid var(--accent); padding: 14px 16px; }
 .sal-box b { font-size: 26px; font-variant-numeric: tabular-nums; }
 .sal-box.ok b { color: var(--accent); } .sal-box.warn { border-left-color: var(--sun); } .sal-box.late { border-left-color: var(--danger); } .sal-box.late b { color: var(--danger); }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
+.item .who span.pill.pes { display: inline-block; width: auto; color: var(--accent); font-size: 11px; margin-right: 4px; }
+.pill.pes { background: var(--accent-soft); color: var(--accent); font-size: 11px; padding: 1px 7px; vertical-align: 1px; }
 .fin-conta-caixa { display: grid; gap: 4px; padding: 12px 14px; }
 .fin-conta-caixa .ln { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
 .fin-conta-caixa .tot { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-weight: 700; }
@@ -967,7 +970,11 @@ function filtroPeriodo() {
 /* ---------- Financeiro (só a administração) ---------- */
 const kFinFichas = () => "fichas:fin-fichas";
 const finComFichas = () => ls.get(kFinFichas()) !== false;
-const CAT_SAIDA = ["Meu salário", "Gasto pessoal", "Mercadoria", "Fornecedores", "Contas", "Gasolina", "Parcela carro", "Aluguel", "Salários", "Impostos", "Mercado", "Ajuste de saldo", "Outros"];
+const CAT_SAIDA = ["Mercadoria", "Fornecedores", "Contas", "Gasolina", "Parcela carro", "Salários", "Impostos", "Meu salário", "Ajuste de saldo", "Outros"];
+const CAT_PESSOAL = ["Aluguel", "Cartão Isaac", "Alimentação", "Contas", "Parcela carro", "Dízimo", "Gasolina", "Saúde", "Outros"];
+const grupoDe = x => x.grupo === "pessoal" ? "pessoal" : "empresa";
+const pillPessoal = x => grupoDe(x) === "pessoal" ? `<span class="pill pes">Pessoal</span> ` : "";
+const segGrupo = g => `<div class="seg" role="group" aria-label="De quem é"><button type="button" data-gp="empresa" aria-pressed="${g !== "pessoal"}">Empresa</button><button type="button" data-gp="pessoal" aria-pressed="${g === "pessoal"}">Pessoal</button></div>`;
 const CAT_ENTRADA = ["Vendas", "Fichas", "Serviços", "Ajuste de saldo", "Empréstimo", "Outros"];
 const mesAbrev = m => { const [y, mm] = m.split("-").map(Number); return new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""); };
 const mesLongo = m => { const [y, mm] = m.split("-").map(Number); const n = new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long" }); return n[0].toUpperCase() + n.slice(1) + " " + y; };
@@ -1031,11 +1038,14 @@ function viewFinanceiro() {
   const mes = S.finMes || today().slice(0, 7), ini = mes + "-01", fim = fimMes(mes);
   const lanc = lancamentosFin();
   if (S.finVista === "salario") return cabecFin(mes) + viewSalario(mes, lanc);
-  const doMes = lanc.filter(x => x.data >= ini && x.data <= fim);
+  const gf = S.finGrupo || "", lg = gf ? lanc.filter(x => grupoDe(x) === gf) : lanc;
+  const doMes = lg.filter(x => x.data >= ini && x.data <= fim);
   const ent = doMes.filter(x => x.tipo === "entrada").reduce((s, x) => s + x.valor, 0);
   const sai = doMes.filter(x => x.tipo === "saida").reduce((s, x) => s + x.valor, 0);
   const caixa = lanc.filter(x => x.data <= fim).reduce((s, x) => s + (x.tipo === "entrada" ? x.valor : -x.valor), 0);
-  const sobrou = caixa - (ent - sai); // o que restou no fim do mês anterior
+  const entT = gf ? lanc.filter(x => x.data >= ini && x.data <= fim && x.tipo === "entrada").reduce((s, x) => s + x.valor, 0) : ent;
+  const saiT = gf ? lanc.filter(x => x.data >= ini && x.data <= fim && x.tipo === "saida").reduce((s, x) => s + x.valor, 0) : sai;
+  const sobrou = caixa - (entT - saiT); // o que restou no fim do mês anterior
   const sinal = v => (v < 0 ? "−" : "") + money(Math.abs(v));
   // onde o dinheiro saiu: até 6 categorias, o resto em "Outras"
   const cats = new Map();
@@ -1053,30 +1063,31 @@ function viewFinanceiro() {
   for (const x of doMes.sort((a, b) => b.data.localeCompare(a.data) || (a.auto ? -1 : 1))) { if (!porDia.has(x.data)) porDia.set(x.data, []); porDia.get(x.data).push(x); }
   const item = x => `<${x.auto ? "div" : "button"} class="item fin-item" ${x.auto ? 'style="cursor:default"' : `data-action="fin-editar" data-id="${esc(x.id)}"`}>
       <i class="fin-ic ${x.tipo === "entrada" ? "in" : "out"}" aria-hidden="true"></i>
-      <div class="who"><b>${esc(x.descricao || x.categoria || (x.tipo === "entrada" ? "Entrada" : "Saída"))}</b><span>${esc([x.descricao ? x.categoria : "", x.auto ? "automático" : x.conta].filter(Boolean).join(" · ") || (x.tipo === "entrada" ? "Entrada" : "Saída"))}</span></div>
+      <div class="who"><b>${esc(x.descricao || x.categoria || (x.tipo === "entrada" ? "Entrada" : "Saída"))}</b><span>${pillPessoal(x)}${esc([x.descricao ? x.categoria : "", x.auto ? "automático" : x.conta].filter(Boolean).join(" · ") || (x.tipo === "entrada" ? "Entrada" : "Saída"))}</span></div>
       <div class="val">${x.tipo === "entrada" ? "+" : "−"} ${money(x.valor)}</div></${x.auto ? "div" : "button"}>`;
   const lancHTML = porDia.size ? [...porDia.entries()].map(([d, arr]) => `<div class="fin-dia">${esc(fmtDate(d))} · ${esc(weekday(d))}</div>${arr.map(item).join("")}`).join("")
     : `<p class="small muted" style="margin:0;padding:12px 14px">Nenhum lançamento em ${esc(mesLongo(mes).toLowerCase())}.</p>`;
   return `${cabecFin(mes)}
+    <div class="seg seg3" role="group" aria-label="Mostrar"><button type="button" data-action="fin-grupo" data-g="" aria-pressed="${!gf}">Tudo</button><button type="button" data-action="fin-grupo" data-g="empresa" aria-pressed="${gf === "empresa"}">Empresa</button><button type="button" data-action="fin-grupo" data-g="pessoal" aria-pressed="${gf === "pessoal"}">Pessoal</button></div>
     <div class="stats">
-      <div class="stat good"><span class="eyebrow">Entradas do mês</span><b>${money(ent)}</b></div>
-      <div class="stat out"><span class="eyebrow">Saídas do mês</span><b>${money(sai)}</b></div>
+      <div class="stat good"><span class="eyebrow">Entradas${gf === "pessoal" ? " pessoais" : gf === "empresa" ? " da empresa" : ""} do mês</span><b>${money(ent)}</b></div>
+      <div class="stat out"><span class="eyebrow">Saídas${gf === "pessoal" ? " pessoais" : gf === "empresa" ? " da empresa" : ""} do mês</span><b>${money(sai)}</b></div>
       <div class="stat ${ent - sai < 0 ? "out" : "good"}"><span class="eyebrow">Saldo do mês</span><b>${ent - sai < 0 ? "−" : ""}${money(Math.abs(ent - sai))}</b></div>
-      <div class="stat"><span class="eyebrow">Saldo em caixa</span><b>${caixa < 0 ? "−" : ""}${money(Math.abs(caixa))}</b></div>
+      <div class="stat"><span class="eyebrow">Saldo em caixa${gf ? " (tudo)" : ""}</span><b>${caixa < 0 ? "−" : ""}${money(Math.abs(caixa))}</b></div>
     </div>
-    <div class="card fin-conta-caixa small">
+    ${gf ? "" : `<div class="card fin-conta-caixa small">
       <div class="ln"><span>Sobrou de ${esc(mesLongo(somaMes(mes, -1)).toLowerCase())}</span><b>${sinal(sobrou)}</b></div>
-      <div class="ln"><span>+ Entradas de ${esc(mesLongo(mes).toLowerCase())}</span><b>${money(ent)}</b></div>
-      <div class="ln"><span>− Saídas de ${esc(mesLongo(mes).toLowerCase())}</span><b>${money(sai)}</b></div>
+      <div class="ln"><span>+ Entradas de ${esc(mesLongo(mes).toLowerCase())}</span><b>${money(entT)}</b></div>
+      <div class="ln"><span>− Saídas de ${esc(mesLongo(mes).toLowerCase())}${gf ? " (empresa e pessoal)" : ""}</span><b>${money(saiT)}</b></div>
       <div class="ln tot"><span>= Saldo em caixa${mes === today().slice(0, 7) ? " hoje" : ` no fim de ${esc(mesLongo(mes).toLowerCase())}`}</span><b>${sinal(caixa)}</b></div>
       <p class="muted" style="margin:6px 0 0">O dinheiro de verdade está diferente? Lance a diferença como entrada ou saída com a categoria <b>Ajuste de saldo</b>.</p>
-    </div>
+    </div>`}
     ${viewContasPagar(mes)}
     <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada${planoSal().fichas_desde ? ` a partir de ${esc(fmtDate(planoSal().fichas_desde))}` : ""}</label>
     ${planoSal().fichas_desde && finComFichas() ? `<p class="small muted" style="margin:-8px 0 0">Antes dessa data, as entradas vieram do outro app.</p>` : ""}
-    ${graficoFin(lanc, mes)}
-    <section class="section"><div class="section-h"><h2>Onde o dinheiro saiu</h2></div><div class="card">${porCat}</div></section>
-    ${contas.size > 1 ? `<section class="section"><div class="section-h"><h2>Saldo por conta</h2></div><div class="card">${[...contas.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fin-cat"><div class="ln"><span>${esc(k)}</span><b>${v < 0 ? "−" : ""}${money(Math.abs(v))}</b></div></div>`).join("")}</div></section>` : ""}
+    ${graficoFin(lg, mes)}
+    <section class="section"><div class="section-h"><h2>Onde o dinheiro saiu${gf === "pessoal" ? " (pessoal)" : gf === "empresa" ? " (empresa)" : ""}</h2></div><div class="card">${porCat}</div></section>
+    ${contas.size > 1 && !gf ? `<section class="section"><div class="section-h"><h2>Saldo por conta</h2></div><div class="card">${[...contas.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fin-cat"><div class="ln"><span>${esc(k)}</span><b>${v < 0 ? "−" : ""}${money(Math.abs(v))}</b></div></div>`).join("")}</div></section>` : ""}
     <section class="section"><div class="section-h"><h2>Lançamentos</h2><span class="count">${doMes.length}</span><span class="grow"></span><button class="btn ghost sm" data-action="fin-csv">${I.dl} Planilha</button></div>
       <div class="list">${lancHTML}</div></section>
     <p class="small muted" style="margin:0">Só a sua conta de administração vê esta aba. As lojas que usam o sistema não têm acesso.</p>`;
@@ -1103,16 +1114,19 @@ const ehAjuste = x => /^(saldo|ajuste|emprestimo)/.test(norm(x.categoria || ""))
 function contaMes(mes, lanc, pl) {
   const ini = mes + "-01", fim = fimMes(mes), hoje = today();
   const doMes = lanc.filter(x => x.data >= ini && x.data <= fim);
-  const rec = doMes.filter(x => x.tipo === "entrada" && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
+  const rec = doMes.filter(x => x.tipo === "entrada" && grupoDe(x) === "empresa" && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
   const sai = doMes.filter(x => x.tipo === "saida");
-  const retirado = sai.filter(x => ehCat(x, CAT_RETIRADA)).reduce((s, x) => s + x.valor, 0);
-  const mercGasto = sai.filter(x => ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
-  const despPagas = sai.filter(x => !ehCat(x, CAT_RETIRADA) && !ehCat(x, CAT_MERC) && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
+  const ehRetirada = x => grupoDe(x) === "pessoal" || ehCat(x, CAT_RETIRADA);
+  const retirado = sai.filter(ehRetirada).reduce((s, x) => s + x.valor, 0);
+  const mercGasto = sai.filter(x => !ehRetirada(x) && ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
+  const despPagas = sai.filter(x => !ehRetirada(x) && !ehCat(x, CAT_MERC) && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
   const ehAtual = mes === hoje.slice(0, 7);
-  const despAbertas = S.cp.filter(c => !c.pago_em && c.vencimento <= fim && (c.vencimento >= ini || ehAtual)).reduce((s, c) => s + c.valor, 0);
+  const abertasMes = S.cp.filter(c => !c.pago_em && c.vencimento <= fim && (c.vencimento >= ini || ehAtual));
+  const despAbertas = abertasMes.filter(c => grupoDe(c) === "empresa").reduce((s, c) => s + c.valor, 0);
+  const pesAbertas = abertasMes.filter(c => grupoDe(c) === "pessoal").reduce((s, c) => s + c.valor, 0);
   const merc = Math.round(rec * pl.merc / 100), reserva = Math.round(rec * pl.reserva / 100), desp = despPagas + despAbertas;
   const aguenta = rec - merc - reserva - desp;
-  return { rec, merc, mercGasto, reserva, despPagas, despAbertas, desp, aguenta, retirado, sobra: aguenta - retirado };
+  return { rec, merc, mercGasto, reserva, despPagas, despAbertas, pesAbertas, desp, aguenta, retirado, sobra: aguenta - retirado };
 }
 function viewSalario(mes, lanc) {
   const pl = planoSal(), m = contaMes(mes, lanc, pl), atual = mes === today().slice(0, 7);
@@ -1134,7 +1148,7 @@ function viewSalario(mes, lanc) {
       ${linha(`Repor mercadoria (${pl.merc}%)`, m.merc, "--fin-in", m.mercGasto ? `Já comprou ${money(m.mercGasto)} em mercadoria neste mês.` : "")}
       ${linha("Contas da empresa", m.desp, "--fin-out", m.despAbertas ? `${money(m.despPagas)} pagas e ${money(m.despAbertas)} ainda a pagar.` : "")}
       ${linha(`Reserva para atrasos (${pl.reserva}%)`, m.reserva, "--sun")}
-      ${linha("Você tirou", m.retirado, "--accent", "Lançamentos com a categoria Meu salário ou Gasto pessoal.")}
+      ${linha("Você tirou", m.retirado, "--accent", "Tudo que é Pessoal, mais o que você lançou como Meu salário.")}
       ${linha("Sobra na empresa", m.sobra, "--line")}
     </div></section>` : "";
   // últimos 6 meses
@@ -1149,10 +1163,11 @@ function viewSalario(mes, lanc) {
     ${aviso}
     <div class="row" style="flex-wrap:wrap;gap:8px">
       <button class="btn primary" data-action="sal-tirar">${I.plus} Tirar salário</button>
-      <button class="btn" data-action="sal-pessoal">Gasto pessoal</button>
+      <button class="btn" data-action="sal-pessoal">Conta pessoal paga</button>
       <button class="btn ghost" data-action="sal-plano">${I.edit} Ajustar</button>
     </div>
     <p class="small muted" style="margin:0">Salário combinado: <b>${pl.salario ? money(pl.salario) : "não definido"}</b> · mercadoria ${pl.merc}% · reserva ${pl.reserva}%</p>
+    ${m.pesAbertas ? `<div class="card sal-box warn"><span class="eyebrow">Contas pessoais ainda a pagar ${atual ? "este mês" : "neste mês"}</span><b>${money(m.pesAbertas)}</b><p class="small" style="margin:0">Aluguel, cartões e outras contas suas que ainda vencem${atual ? " (e as atrasadas)" : ""}. Elas saem do seu salário: guarde esse valor do que você pode tirar.</p></div>` : ""}
     ${divisao}
     ${resTotal ? `<div class="card"><span class="eyebrow">Reserva que já devia estar guardada</span><p style="margin:4px 0 0"><b>${money(resTotal)}</b> <span class="small muted">(${pl.reserva}% de tudo que entrou até ${esc(mesLongo(mes).toLowerCase())}). Deixe esse dinheiro separado, numa poupança da empresa, para cobrir atrasos e calotes.</span></p></div>` : ""}
     ${histHTML}
@@ -1164,7 +1179,7 @@ function viewSalario(mes, lanc) {
         <li><b>Primeiro a mercadoria</b>: separe antes o dinheiro para repor o que vendeu. Senão o estoque acaba.</li>
         <li><b>Reserva para atrasos</b>: sempre tem cliente que atrasa. Guarde de 5% a 10% do que entra.</li>
         <li><b>Sobrou no fim do mês?</b> Só depois de pagar tudo, tire no máximo metade como extra. A outra metade fica na empresa para crescer.</li>
-        <li><b>Gastou algo pessoal com dinheiro da empresa?</b> Lance em <b>Gasto pessoal</b>. Ele conta como parte do seu salário.</li>
+        <li><b>Gastou algo pessoal com dinheiro da empresa?</b> Lance como <b>Pessoal</b>. Conta como parte do seu salário.</li>
         <li><b>Contas pessoais</b>: pague casa, luz e mercado só com o seu salário. Anote primeiro as contas fixas da casa; o que sobrar é para o resto. Se não fechar, aumente o salário aos poucos, conforme a empresa cresce.</li>
       </ol>
     </details>`;
@@ -1204,16 +1219,18 @@ function linkAgenda(c) {
 }
 function viewContasPagar(mes) {
   const hoje = today(), lim = addDays(hoje, 30);
-  const abertas = S.cp.filter(c => !c.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const gf = S.finGrupo || "", cpG = gf ? S.cp.filter(c => grupoDe(c) === gf) : S.cp;
+  const abertas = cpG.filter(c => !c.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const vis = S.cpTodas ? abertas : abertas.filter(c => c.vencimento <= lim);
   const vencidas = abertas.filter(c => c.vencimento < hoje).length;
-  const pagasMes = S.cp.filter(c => c.pago_em && c.pago_em.slice(0, 7) === mes).sort((a, b) => b.pago_em.localeCompare(a.pago_em));
+  const pagasMes = cpG.filter(c => c.pago_em && c.pago_em.slice(0, 7) === mes).sort((a, b) => b.pago_em.localeCompare(a.pago_em));
   const totVis = vis.reduce((s, c) => s + c.valor, 0);
   const item = c => {
     const late = c.vencimento < hoje, eHoje = c.vencimento === hoje;
     return `<div class="item cp-item"><div class="who">
         <b>${esc(c.descricao)}</b>
         <span style="${late ? "color:var(--danger);font-weight:700" : eHoje ? "color:var(--ink);font-weight:700" : ""}">vence ${esc(fmtDate(c.vencimento))} · ${esc(relDay(c.vencimento))}${c.mensal ? " · todo mês" : ""}</span>
+        ${grupoDe(c) === "pessoal" || c.categoria ? `<span>${pillPessoal(c)}${esc(c.categoria || "")}</span>` : ""}
         <div class="cp-bt">
           <button class="btn sun sm" data-action="cp-pagar" data-id="${esc(c.id)}">Pagar</button>
           <a class="btn ghost sm" href="${esc(linkAgenda(c))}" target="_blank" rel="noopener">${I.cal} Agenda</a>
@@ -1222,32 +1239,37 @@ function viewContasPagar(mes) {
       <div class="val">${money(c.valor)}</div></div>`;
   };
   return `<section class="section">
-    <div class="section-h"><h2>Contas a pagar</h2><span class="count ${vencidas ? "hot" : ""}">${abertas.length}</span><span class="grow"></span><button class="btn sm" data-action="cp-nova">${I.plus} Nova conta</button></div>
+    <div class="section-h"><h2>Contas a pagar${gf === "pessoal" ? " (pessoal)" : gf === "empresa" ? " (empresa)" : ""}</h2><span class="count ${vencidas ? "hot" : ""}">${abertas.length}</span><span class="grow"></span><button class="btn sm" data-action="cp-nova">${I.plus} Nova conta</button></div>
     ${vis.length ? `<div class="list">${vis.map(item).join("")}</div>
       <p class="small muted" style="margin:0">${S.cpTodas ? "Todas as contas em aberto" : "Vencidas e próximos 30 dias"}: <b>${money(totVis)}</b>${vencidas ? ` · <span style="color:var(--danger);font-weight:700">${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}</span>` : ""}</p>`
       : `<p class="small muted" style="margin:0">${abertas.length ? "Nenhuma conta vence nos próximos 30 dias." : "Nenhuma conta a pagar cadastrada. Cadastre luz, aluguel, parcelas e o que mais vencer: ao tocar em Pagar, a conta vira uma saída no financeiro."}</p>`}
     ${abertas.length > vis.length || S.cpTodas ? `<div><button class="btn ghost sm" data-action="cp-todas">${S.cpTodas ? "Mostrar só os próximos 30 dias" : `Ver todas (${abertas.length})`}</button></div>` : ""}
     ${pagasMes.length ? `<details><summary class="small muted" style="cursor:pointer">Pagas em ${esc(mesLongo(mes).toLowerCase())} (${pagasMes.length})</summary>
-      <div class="list" style="margin-top:8px">${pagasMes.map(c => `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto auto"><div class="who"><b>${esc(c.descricao)}</b><span>paga em ${esc(fmtDate(c.pago_em))}</span></div><div class="val">${money(c.valor)}</div><button class="btn ghost sm" data-action="cp-desfazer" data-id="${esc(c.id)}">Desfazer</button></div>`).join("")}</div>
+      <div class="list" style="margin-top:8px">${pagasMes.map(c => `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto auto"><div class="who"><b>${esc(c.descricao)}</b><span>${pillPessoal(c)}paga em ${esc(fmtDate(c.pago_em))}</span></div><div class="val">${money(c.valor)}</div><button class="btn ghost sm" data-action="cp-desfazer" data-id="${esc(c.id)}">Desfazer</button></div>`).join("")}</div>
     </details>` : ""}
   </section>`;
 }
 function formConta(c) {
-  const editando = !!c; c = c || { descricao: "", vencimento: today(), categoria: "Contas", conta: ls.get("fichas:fin-conta") || "", mensal: false };
+  const editando = !!c; c = c || { descricao: "", vencimento: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "", mensal: false, grupo: S.finGrupo === "pessoal" ? "pessoal" : "empresa" };
+  let grupo = grupoDe(c);
   const opts = arr => [...new Set(arr.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("");
   openSheet(editando ? "Editar conta" : "Nova conta a pagar", `
+    ${segGrupo(grupo)}
     <div class="field"><label for="cp-desc">Conta</label><input id="cp-desc" class="input" value="${esc(c.descricao)}" placeholder="Ex.: Luz, Aluguel, Parcela do carro" autocomplete="off" autofocus></div>
     <div class="grid2"><div class="field"><label for="cp-valor">Valor (R$)</label><input id="cp-valor" class="input num" inputmode="decimal" placeholder="0,00" value="${esc(centsToInput(c.valor))}"></div>
       <div class="field"><label for="cp-venc">Vencimento</label><input id="cp-venc" class="input" type="date" value="${esc(c.vencimento)}"></div></div>
     <label class="check"><input type="checkbox" id="cp-mensal" ${c.mensal ? "checked" : ""}> Repete todo mês</label>
     <div class="grid2"><div class="field"><label for="cp-cat">Categoria</label><input id="cp-cat" class="input" list="dl-cpcat" value="${esc(c.categoria)}" autocomplete="off"></div>
       <div class="field"><label for="cp-conta">Pagar com</label><input id="cp-conta" class="input" list="dl-cpconta" value="${esc(c.conta)}" placeholder="Caixa, Banco…" autocomplete="off"></div></div>
-    <datalist id="dl-cpcat">${opts([...CAT_SAIDA, ...S.fin.map(f => f.categoria), ...S.cp.map(x => x.categoria)])}</datalist>
+    <datalist id="dl-cpcat"></datalist>
     <datalist id="dl-cpconta">${opts(["Caixa", "Banco", "PIX", ...S.fin.map(f => f.conta)])}</datalist>
     <div class="err-msg" id="cp-err" hidden></div>
     <button type="submit" class="btn primary">${editando ? "Salvar" : "Cadastrar conta"}</button>
     ${editando ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="cp-del">${I.trash}<span>Excluir conta</span></button></div>` : ""}
   `, form => {
+    const cats = () => { form.querySelector("#dl-cpcat").innerHTML = [...new Set([...(grupo === "pessoal" ? CAT_PESSOAL : CAT_SAIDA), ...S.fin.filter(f => grupoDe(f) === grupo && f.tipo === "saida").map(f => f.categoria), ...S.cp.filter(x => grupoDe(x) === grupo).map(x => x.categoria)].filter(Boolean))].map(v => `<option value="${esc(v)}">`).join(""); };
+    cats();
+    form.querySelectorAll("[data-gp]").forEach(b => b.addEventListener("click", () => { grupo = b.dataset.gp; form.querySelectorAll("[data-gp]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); cats(); }));
     form.addEventListener("submit", e => {
       e.preventDefault();
       const g = id => form.querySelector("#" + id).value.trim(), er = form.querySelector("#cp-err");
@@ -1256,7 +1278,7 @@ function formConta(c) {
       if (v <= 0) { er.textContent = "Digite o valor."; er.hidden = false; return; }
       if (!venc) { er.textContent = "Escolha o vencimento."; er.hidden = false; return; }
       const mensal = form.querySelector("#cp-mensal").checked;
-      const row = { id: editando ? c.id : uuid(), descricao: desc, valor: v, vencimento: venc, categoria: g("cp-cat"), conta: g("cp-conta"), mensal,
+      const row = { id: editando ? c.id : uuid(), grupo, descricao: desc, valor: v, vencimento: venc, categoria: g("cp-cat"), conta: g("cp-conta"), mensal,
         dia: mensal ? +venc.slice(8) : null, pago_em: editando ? c.pago_em || null : null, fin_id: editando ? c.fin_id || null : null };
       closeSheet();
       enviar({ t: "cp", op: "up", id: row.id, row });
@@ -1272,13 +1294,13 @@ function formConta(c) {
 // pagar: vira uma saída no financeiro; conta mensal já ganha a do mês seguinte
 function pagarConta(c) {
   const hoje = today(), finId = uuid();
-  enviar({ t: "fin", op: "up", id: finId, row: { id: finId, tipo: "saida", valor: c.valor, data: hoje, categoria: c.categoria || "Contas", conta: c.conta || "", descricao: c.descricao } });
+  enviar({ t: "fin", op: "up", id: finId, row: { id: finId, tipo: "saida", grupo: grupoDe(c), valor: c.valor, data: hoje, categoria: c.categoria || "Contas", conta: c.conta || "", descricao: c.descricao } });
   enviar({ t: "cp", op: "up", id: c.id, row: { ...c, pago_em: hoje, fin_id: finId } });
   if (c.mensal) {
     const dia = c.dia || +c.vencimento.slice(8), prox = noDiaDoMes(c.vencimento, 1, dia);
     if (!S.cp.some(x => x.id !== c.id && x.descricao === c.descricao && x.vencimento === prox)) {
       const id = uuid();
-      enviar({ t: "cp", op: "up", id, row: { id, descricao: c.descricao, valor: c.valor, vencimento: prox, categoria: c.categoria, conta: c.conta, mensal: true, dia, pago_em: null, fin_id: null } });
+      enviar({ t: "cp", op: "up", id, row: { id, grupo: grupoDe(c), descricao: c.descricao, valor: c.valor, vencimento: prox, categoria: c.categoria, conta: c.conta, mensal: true, dia, pago_em: null, fin_id: null } });
     }
   }
   toast(`${c.descricao} paga · ${money(c.valor)} lançado como saída`);
@@ -1295,12 +1317,13 @@ function desfazerPagamento(c) {
 }
 
 function formFin(x, inicial) {
-  const editando = !!x; x = x || { tipo: "saida", data: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "Caixa", descricao: "", ...inicial };
-  let tipo = x.tipo;
+  const editando = !!x; x = x || { tipo: "saida", data: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "Caixa", descricao: "", grupo: S.finGrupo === "pessoal" ? "pessoal" : "empresa", ...inicial };
+  let tipo = x.tipo, grupo = grupoDe(x);
   const usadas = campo => [...new Set(S.fin.map(f => f[campo]).filter(Boolean))];
   const opts = arr => [...new Set(arr)].map(v => `<option value="${esc(v)}">`).join("");
   openSheet(editando ? "Editar lançamento" : "Novo lançamento", `
     <div class="seg" role="group" aria-label="Tipo"><button type="button" data-tp="saida" aria-pressed="${tipo === "saida"}">Saída</button><button type="button" data-tp="entrada" aria-pressed="${tipo === "entrada"}">Entrada</button></div>
+    ${segGrupo(grupo)}
     <div class="field"><label for="fn-valor">Valor (R$)</label><input id="fn-valor" class="input num" inputmode="decimal" placeholder="0,00" value="${esc(centsToInput(x.valor))}" style="font-size:22px;font-weight:700" autofocus></div>
     <div class="grid2"><div class="field"><label for="fn-data">Data</label><input id="fn-data" class="input" type="date" value="${esc(x.data)}"></div>
       <div class="field"><label for="fn-conta">Conta</label><input id="fn-conta" class="input" list="dl-fconta" value="${esc(x.conta)}" placeholder="Caixa, Banco…" autocomplete="off"></div></div>
@@ -1311,15 +1334,16 @@ function formFin(x, inicial) {
     <button type="submit" class="btn primary">${editando ? "Salvar" : "Lançar"}</button>
     ${editando ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="fn-del">${I.trash}<span>Excluir lançamento</span></button></div>` : ""}
   `, form => {
-    const cats = () => { form.querySelector("#dl-fcat").innerHTML = opts([...(tipo === "saida" ? CAT_SAIDA : CAT_ENTRADA), ...S.fin.filter(f => f.tipo === tipo).map(f => f.categoria).filter(Boolean)]); };
+    const cats = () => { form.querySelector("#dl-fcat").innerHTML = opts([...(tipo === "entrada" ? CAT_ENTRADA : grupo === "pessoal" ? CAT_PESSOAL : CAT_SAIDA), ...S.fin.filter(f => f.tipo === tipo && grupoDe(f) === grupo).map(f => f.categoria).filter(Boolean)]); };
     cats();
+    form.querySelectorAll("[data-gp]").forEach(b => b.addEventListener("click", () => { grupo = b.dataset.gp; form.querySelectorAll("[data-gp]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); cats(); }));
     form.querySelectorAll("[data-tp]").forEach(b => b.addEventListener("click", () => { tipo = b.dataset.tp; form.querySelectorAll("[data-tp]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); cats(); }));
     form.addEventListener("submit", e => {
       e.preventDefault();
       const v = parseMoney(form.querySelector("#fn-valor").value), er = form.querySelector("#fn-err");
       if (v <= 0) { er.textContent = "Digite o valor."; er.hidden = false; return; }
       const g = id => form.querySelector("#" + id).value.trim();
-      const row = { id: editando ? x.id : uuid(), tipo, valor: v, data: g("fn-data") || today(), categoria: g("fn-cat"), conta: g("fn-conta"), descricao: g("fn-desc") };
+      const row = { id: editando ? x.id : uuid(), tipo, grupo, valor: v, data: g("fn-data") || today(), categoria: g("fn-cat"), conta: g("fn-conta"), descricao: g("fn-desc") };
       if (row.conta) ls.set("fichas:fin-conta", row.conta);
       closeSheet();
       S.finMes = row.data.slice(0, 7);
@@ -1335,9 +1359,9 @@ function formFin(x, inicial) {
 }
 function csvFin() {
   const q = s => `"${String(s ?? "").replace(/"/g, '""')}"`;
-  const rows = [["Data", "Tipo", "Valor", "Categoria", "Conta", "Descrição"].map(q).join(";")];
+  const rows = [["Data", "Tipo", "Grupo", "Valor", "Categoria", "Conta", "Descrição"].map(q).join(";")];
   for (const x of lancamentosFin().sort((a, b) => a.data.localeCompare(b.data)))
-    rows.push([fmtDate(x.data, true), x.tipo === "entrada" ? "Entrada" : "Saída", (x.valor / 100).toFixed(2).replace(".", ","), x.categoria, x.auto ? "Fichas" : x.conta, x.descricao].map(q).join(";"));
+    rows.push([fmtDate(x.data, true), x.tipo === "entrada" ? "Entrada" : "Saída", grupoDe(x) === "pessoal" ? "Pessoal" : "Empresa", (x.valor / 100).toFixed(2).replace(".", ","), x.categoria, x.auto ? "Fichas" : x.conta, x.descricao].map(q).join(";"));
   return "\ufeff" + rows.join("\r\n");
 }
 
@@ -2320,7 +2344,8 @@ app.addEventListener("click", async e => {
     case "sal-tirar": { const pl = planoSal(), m = contaMes(S.finMes || today().slice(0, 7), lancamentosFin(), pl);
       const sug = Math.max(0, (pl.salario > 0 ? Math.min(pl.salario, m.aguenta) : 0) - m.retirado);
       formFin(null, { categoria: "Meu salário", descricao: "Salário de " + mesLongo(today().slice(0, 7)).toLowerCase(), valor: sug || undefined }); break; }
-    case "sal-pessoal": formFin(null, { categoria: "Gasto pessoal", descricao: "" }); break;
+    case "sal-pessoal": formFin(null, { grupo: "pessoal", categoria: "", descricao: "" }); break;
+    case "fin-grupo": S.finGrupo = b.dataset.g || ""; render(); break;
     case "cp-nova": formConta(); break;
     case "cp-editar": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) formConta(x); break; }
     case "cp-pagar": {
@@ -2602,8 +2627,8 @@ async function _sincronizar() {
   const [cl, pr, fi, cpg, pla] = await Promise.all([
     S.sb.from("clientes").select("*").order("nome"),
     S.sb.from("produtos").select("id,nome,cat,preco").order("nome"),
-    ehAdmin() ? S.sb.from("financeiro").select("id,tipo,valor,data,categoria,conta,descricao").order("data") : Promise.resolve({ data: [] }),
-    ehAdmin() ? S.sb.from("contas_pagar").select("id,descricao,valor,vencimento,categoria,conta,mensal,dia,pago_em,fin_id").order("vencimento") : Promise.resolve({ data: [] }),
+    ehAdmin() ? S.sb.from("financeiro").select("id,tipo,valor,data,categoria,conta,descricao,grupo").order("data") : Promise.resolve({ data: [] }),
+    ehAdmin() ? S.sb.from("contas_pagar").select("id,descricao,valor,vencimento,categoria,conta,mensal,dia,pago_em,fin_id,grupo").order("vencimento") : Promise.resolve({ data: [] }),
     ehAdmin() ? S.sb.from("fin_plano").select("id,salario,merc,reserva,fichas_desde") : Promise.resolve({ data: [] }),
   ]);
   if (outra()) return;

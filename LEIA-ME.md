@@ -19,14 +19,15 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/cpf-vencimento.sql`: CPF e dia fixo de vencimento de cada cliente
 - `supabase/financeiro.sql`: aba Financeiro, só para a administração
 - `supabase/contas-e-avisos.sql`: contas a pagar e aviso diário no celular
-- `supabase/meu-salario.sql`: rodar por último (plano do "Meu salário", só para a administração)
+- `supabase/meu-salario.sql`: plano do "Meu salário", só para a administração
+- `supabase/pessoal-empresa.sql`: rodar por último (separa lançamentos e contas em Empresa ou Pessoal)
 - `supabase/functions/aviso-diario/index.ts`: função que envia o aviso no celular, chamada de hora em hora pelo banco
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql`, `supabase/contas-e-avisos.sql` e `supabase/meu-salario.sql`.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql`, `supabase/contas-e-avisos.sql`, `supabase/meu-salario.sql` e `supabase/pessoal-empresa.sql`.
    Depois publicar a função `supabase/functions/aviso-diario` (sem exigir login, verify_jwt = false), gerar um par de chaves VAPID e preencher uma vez a tabela `push_config` como explicado em `contas-e-avisos.sql`. A chave pública vai em `config.js` (`vapidPublica`). A chave privada e o segredo ficam só no banco, nunca no repositório.
 2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora`, `backup_restaurar` e `push_inscrever`. Cada uma confere dentro dela quem está chamando. Também são esperados: `push_config` sem regras (de propósito, só o servidor lê) e `pg_net` no esquema public (a extensão não pode ser movida).
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
@@ -72,6 +73,13 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 3. **Pagar**: toque uma vez, confira o valor e toque de novo em **Confirmar**. A conta vira uma saída no Financeiro. Se ela repete todo mês, a do mês seguinte é criada sozinha.
 4. **Desfazer** (em "Pagas") volta a conta para a lista e apaga a saída e a conta do mês seguinte criada no pagamento.
 5. **Agenda**: abre o Google Agenda com o lembrete já preenchido (mensal, se a conta repete). É só tocar em Salvar lá.
+
+## Empresa e Pessoal (dentro do Financeiro)
+
+1. Todo lançamento e toda conta a pagar é da **Empresa** ou **Pessoal**. Escolha no topo do formulário.
+2. No Financeiro, os botões **Tudo / Empresa / Pessoal** mostram só o que você escolher (totais, gráfico, contas a pagar e lançamentos). O saldo em caixa é um só, porque o dinheiro é o mesmo.
+3. Ao pagar uma conta pessoal, a saída também fica como Pessoal.
+4. No Meu salário, tudo que é Pessoal conta como dinheiro que você tirou da empresa. As contas pessoais que ainda vencem no mês aparecem em destaque, para você guardar o valor.
 
 ## Meu salário (dentro do Financeiro, só a administração)
 
