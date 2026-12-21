@@ -80,6 +80,7 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. **Tirar salário** lança uma saída com a categoria "Meu salário", já com o valor que pode tirar. **Gasto pessoal** é para coisa sua paga com dinheiro da empresa: conta como parte do salário.
 5. Compras de mercadoria: use a categoria **Mercadoria** (ou Fornecedores). Entradas com a categoria "Saldo inicial" ou "Ajuste" não contam como recebido.
 6. As lojas que usam o sistema não veem nada disso.
+7. Na conta da administração, as entradas de janeiro a novembro de 2026 vieram do app antigo. Os recebimentos das fichas entram sozinhos só a partir de 01/12/2026 (coluna `fichas_desde` em `fin_plano`), para nada ser contado duas vezes. Entradas com a categoria "Empréstimo" não contam como dinheiro ganho no Meu salário.
 
 ## Aviso no celular
 

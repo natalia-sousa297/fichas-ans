@@ -975,9 +975,9 @@ const curto = c => { const r = c / 100; return r >= 1000 ? "R$ " + (r / 1000).to
 function lancamentosFin() {
   const out = S.fin.map(x => ({ ...x }));
   if (finComFichas()) {
-    const dias = new Map();
+    const dias = new Map(), desde = planoSal().fichas_desde || "";
     for (const c of S.clientes.values()) for (const p of c.pagamentos || []) {
-      if (!p.data) continue;
+      if (!p.data || p.data < desde) continue;
       const d = dias.get(p.data) || { valor: 0, n: 0 }; d.valor += p.valor || 0; d.n++; dias.set(p.data, d);
     }
     for (const [data, d] of dias) if (d.valor > 0) out.push({ id: "fichas-" + data, tipo: "entrada", valor: d.valor, data, categoria: "Fichas", conta: "", descricao: `Recebido nas fichas (${d.n} ${d.n === 1 ? "pagamento" : "pagamentos"})`, auto: true });
@@ -1060,7 +1060,8 @@ function viewFinanceiro() {
       <div class="stat"><span class="eyebrow">Saldo em caixa</span><b>${caixa < 0 ? "−" : ""}${money(Math.abs(caixa))}</b></div>
     </div>
     ${viewContasPagar(mes)}
-    <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada</label>
+    <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada${planoSal().fichas_desde ? ` a partir de ${esc(fmtDate(planoSal().fichas_desde))}` : ""}</label>
+    ${planoSal().fichas_desde && finComFichas() ? `<p class="small muted" style="margin:-8px 0 0">Antes dessa data, as entradas vieram do outro app.</p>` : ""}
     ${graficoFin(lanc, mes)}
     <section class="section"><div class="section-h"><h2>Onde o dinheiro saiu</h2></div><div class="card">${porCat}</div></section>
     ${contas.size > 1 ? `<section class="section"><div class="section-h"><h2>Saldo por conta</h2></div><div class="card">${[...contas.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fin-cat"><div class="ln"><span>${esc(k)}</span><b>${v < 0 ? "−" : ""}${money(Math.abs(v))}</b></div></div>`).join("")}</div></section>` : ""}
@@ -1085,7 +1086,7 @@ const planoSal = () => ({ salario: 0, merc: 50, reserva: 10, ...(S.plano.find(p 
 const ehCat = (x, lista) => lista.includes(norm(x.categoria || ""));
 const CAT_RETIRADA = ["meu salario", "gasto pessoal", "pro-labore", "pro labore", "retirada"];
 const CAT_MERC = ["mercadoria", "fornecedores"];
-const ehAjuste = x => /^(saldo|ajuste)/.test(norm(x.categoria || ""));
+const ehAjuste = x => /^(saldo|ajuste|emprestimo)/.test(norm(x.categoria || "")); // não é dinheiro ganho
 // números de um mês: recebido, separado para mercadoria e reserva, despesas e o que a empresa aguenta pagar de salário
 function contaMes(mes, lanc, pl) {
   const ini = mes + "-01", fim = fimMes(mes), hoje = today();
@@ -1175,7 +1176,7 @@ function formPlano() {
       if (merc + res > 100) { er.textContent = "Mercadoria e reserva juntas não podem passar de 100%."; er.hidden = false; return; }
       if (sal < 0) { er.textContent = "Digite um salário válido."; er.hidden = false; return; }
       closeSheet();
-      const row = { id: S.user.id, salario: sal, merc, reserva: res };
+      const row = { id: S.user.id, salario: sal, merc, reserva: res, fichas_desde: planoSal().fichas_desde || null };
       enviar({ t: "plano", op: "up", id: row.id, row });
       toast("Divisão salva");
     });
@@ -2591,7 +2592,7 @@ async function _sincronizar() {
     S.sb.from("produtos").select("id,nome,cat,preco").order("nome"),
     ehAdmin() ? S.sb.from("financeiro").select("id,tipo,valor,data,categoria,conta,descricao").order("data") : Promise.resolve({ data: [] }),
     ehAdmin() ? S.sb.from("contas_pagar").select("id,descricao,valor,vencimento,categoria,conta,mensal,dia,pago_em,fin_id").order("vencimento") : Promise.resolve({ data: [] }),
-    ehAdmin() ? S.sb.from("fin_plano").select("id,salario,merc,reserva") : Promise.resolve({ data: [] }),
+    ehAdmin() ? S.sb.from("fin_plano").select("id,salario,merc,reserva,fichas_desde") : Promise.resolve({ data: [] }),
   ]);
   if (outra()) return;
   if (cl.error || pr.error || fi.error || cpg.error || pla.error) {

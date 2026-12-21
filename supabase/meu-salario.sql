@@ -20,3 +20,7 @@ create policy "fin_plano: só administração" on public.fin_plano
   for all to authenticated
   using (owner = (select auth.uid()) and (select private.is_admin()) and (select private.is_active()))
   with check (owner = (select auth.uid()) and (select private.is_admin()) and (select private.is_active()));
+
+-- Data a partir da qual os recebimentos das fichas entram sozinhos no financeiro.
+-- Antes dela, as entradas foram trazidas de outro app (assim nada é contado duas vezes).
+alter table public.fin_plano add column if not exists fichas_desde date;
