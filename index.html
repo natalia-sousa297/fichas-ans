@@ -129,6 +129,9 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .fin-cat .bar i { display: block; height: 100%; border-radius: 99px; background: var(--fin-out); }
 .fin-dia { padding: 8px 14px 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; background: var(--surface-2); border-top: 1px solid var(--line); }
 .fin-dia:first-child { border-top: 0; }
+.cp-item { grid-template-columns: minmax(0,1fr) auto !important; align-items: start !important; cursor: default; }
+.cp-bt { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.cp-bt .btn svg { width: 16px; height: 16px; }
 .fin-item { grid-template-columns: auto minmax(0,1fr) auto !important; }
 .fin-ic { width: 10px; height: 10px; border-radius: 50%; }
 .fin-ic.in { background: var(--fin-in); } .fin-ic.out { background: var(--fin-out); }
@@ -376,7 +379,7 @@ const ls = {
 const CFG = window.FICHAS_CONFIG || {};
 const S = {
   sb: null, user: null, profile: null, loja: null, authOk: false, ultimaSync: 0,
-  clientes: new Map(), produtos: [], fin: [], config: { ...DEFAULT_CONFIG },
+  clientes: new Map(), produtos: [], fin: [], cp: [], config: { ...DEFAULT_CONFIG },
   tab: "hoje", clienteId: null, busca: "", filtro: "todos",
   mode: "boot", // boot | auth | recovery | pendente | bloqueado | app
   authTab: "entrar", souFunc: false, admin: null, equipe: null, backups: null,
@@ -489,13 +492,14 @@ function nomearConta(prof) {
   if (it.nome !== nome) { it.nome = nome; ls.set(K_CONTAS, lista); }
 }
 function esquecerConta(id) { ls.del(kSessao(id)); ls.set(K_CONTAS, contasSalvas().filter(x => x.id !== id)); }
-function saveCache() { ls.set(kCache(), { clientes: [...S.clientes.values()], produtos: S.produtos, fin: S.fin, profile: S.profile, loja: S.loja, salvoEm: Date.now() }); }
+function saveCache() { ls.set(kCache(), { clientes: [...S.clientes.values()], produtos: S.produtos, fin: S.fin, cp: S.cp, profile: S.profile, loja: S.loja, salvoEm: Date.now() }); }
 function persistOutbox() { ls.set(kOutbox(), outbox); updateSync(); }
 
+const TABELAS = { fin: "financeiro", cp: "contas_pagar" }; // só da administração
 function aplicarOp(op) {
-  if (op.t === "fin") {
-    S.fin = S.fin.filter(x => x.id !== op.id);
-    if (op.op !== "del") S.fin.push(op.row);
+  if (TABELAS[op.t]) {
+    S[op.t] = S[op.t].filter(x => x.id !== op.id);
+    if (op.op !== "del") S[op.t].push(op.row);
     return;
   }
   if (op.t === "prod") {
@@ -526,7 +530,7 @@ function aplicarOp(op) {
 function applyOutboxLocally() { for (const op of outbox) aplicarOp(op); }
 function enviar(op) {
   op = JSON.parse(JSON.stringify(op));
-  if (op.t === "prod" || op.t === "fin") outbox = outbox.filter(x => x === inflight || !(x.t === op.t && x.id === op.id));
+  if (op.t === "prod" || TABELAS[op.t]) outbox = outbox.filter(x => x === inflight || !(x.t === op.t && x.id === op.id));
   aplicarOp(op); outbox.push(op);
   persistOutbox(); saveCache(); render(); flush();
 }
@@ -550,7 +554,7 @@ function migrarOutbox(arr) {
 const isNetErr = e => !navigator.onLine || /fetch|network|timeout|load failed|abort|AuthRetryableFetchError/i.test(String((e && ((e.name || "") + " " + (e.message || e))) || ""));
 const isAuthErr = e => /jwt|PGRST301|401|not authenticated/i.test(String((e && ((e.code || "") + " " + (e.message || ""))) || ""));
 function executar(op) {
-  if (op.t === "fin") return op.op === "del" ? S.sb.from("financeiro").delete().eq("id", op.id) : S.sb.from("financeiro").upsert({ ...op.row, owner: S.user.id });
+  if (TABELAS[op.t]) return op.op === "del" ? S.sb.from(TABELAS[op.t]).delete().eq("id", op.id) : S.sb.from(TABELAS[op.t]).upsert({ ...op.row, owner: S.user.id });
   if (op.t === "prod") return op.op === "del" ? S.sb.from("produtos").delete().eq("id", op.id) : S.sb.from("produtos").upsert(op.row);
   switch (op.k) {
     case "cli": return S.sb.rpc("cliente_salvar", { p_id: op.cid, p_campos: op.campos, p_criar: !!op.criar });
@@ -622,6 +626,7 @@ function setTab(tab) {
   render(); window.scrollTo(0, 0);
   if (tab === "conta" && S.profile && S.profile.is_admin) carregarLicencas();
   if (tab === "conta" && !ehFunc()) { carregarEquipe(); carregarBackups(); }
+  if (tab === "conta") carregarAviso();
 }
 function openFicha(id) { S.clienteId = id; render(); window.scrollTo(0, 0); }
 
@@ -1056,6 +1061,7 @@ function viewFinanceiro() {
       <div class="stat ${ent - sai < 0 ? "out" : "good"}"><span class="eyebrow">Saldo do mês</span><b>${ent - sai < 0 ? "−" : ""}${money(Math.abs(ent - sai))}</b></div>
       <div class="stat"><span class="eyebrow">Saldo em caixa</span><b>${caixa < 0 ? "−" : ""}${money(Math.abs(caixa))}</b></div>
     </div>
+    ${viewContasPagar(mes)}
     <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada</label>
     ${graficoFin(lanc, mes)}
     <section class="section"><div class="section-h"><h2>Onde o dinheiro saiu</h2></div><div class="card">${porCat}</div></section>
@@ -1064,6 +1070,106 @@ function viewFinanceiro() {
       <div class="list">${lancHTML}</div></section>
     <p class="small muted" style="margin:0">Só a sua conta de administração vê esta aba. As lojas que usam o sistema não têm acesso.</p>`;
 }
+/* contas a pagar */
+function linkAgenda(c) {
+  const d = c.vencimento.replace(/-/g, ""), d2 = addDays(c.vencimento, 1).replace(/-/g, "");
+  const p = new URLSearchParams({ action: "TEMPLATE", text: "Pagar: " + c.descricao, dates: `${d}/${d2}`,
+    details: `Valor: ${pm(c.valor)}${c.conta ? "\nConta: " + c.conta : ""}${c.categoria ? "\nCategoria: " + c.categoria : ""}\n\nLançada no Fichas ANS.` });
+  if (c.mensal) p.set("recur", "RRULE:FREQ=MONTHLY");
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+function viewContasPagar(mes) {
+  const hoje = today(), lim = addDays(hoje, 30);
+  const abertas = S.cp.filter(c => !c.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const vis = S.cpTodas ? abertas : abertas.filter(c => c.vencimento <= lim);
+  const vencidas = abertas.filter(c => c.vencimento < hoje).length;
+  const pagasMes = S.cp.filter(c => c.pago_em && c.pago_em.slice(0, 7) === mes).sort((a, b) => b.pago_em.localeCompare(a.pago_em));
+  const totVis = vis.reduce((s, c) => s + c.valor, 0);
+  const item = c => {
+    const late = c.vencimento < hoje, eHoje = c.vencimento === hoje;
+    return `<div class="item cp-item"><div class="who">
+        <b>${esc(c.descricao)}</b>
+        <span style="${late ? "color:var(--danger);font-weight:700" : eHoje ? "color:var(--ink);font-weight:700" : ""}">vence ${esc(fmtDate(c.vencimento))} · ${esc(relDay(c.vencimento))}${c.mensal ? " · todo mês" : ""}</span>
+        <div class="cp-bt">
+          <button class="btn sun sm" data-action="cp-pagar" data-id="${esc(c.id)}">Pagar</button>
+          <a class="btn ghost sm" href="${esc(linkAgenda(c))}" target="_blank" rel="noopener">${I.cal} Agenda</a>
+          <button class="btn ghost sm" data-action="cp-editar" data-id="${esc(c.id)}" aria-label="Editar ${esc(c.descricao)}">${I.edit}</button>
+        </div></div>
+      <div class="val">${money(c.valor)}</div></div>`;
+  };
+  return `<section class="section">
+    <div class="section-h"><h2>Contas a pagar</h2><span class="count ${vencidas ? "hot" : ""}">${abertas.length}</span><span class="grow"></span><button class="btn sm" data-action="cp-nova">${I.plus} Nova conta</button></div>
+    ${vis.length ? `<div class="list">${vis.map(item).join("")}</div>
+      <p class="small muted" style="margin:0">${S.cpTodas ? "Todas as contas em aberto" : "Vencidas e próximos 30 dias"}: <b>${money(totVis)}</b>${vencidas ? ` · <span style="color:var(--danger);font-weight:700">${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}</span>` : ""}</p>`
+      : `<p class="small muted" style="margin:0">${abertas.length ? "Nenhuma conta vence nos próximos 30 dias." : "Nenhuma conta a pagar cadastrada. Cadastre luz, aluguel, parcelas e o que mais vencer: ao tocar em Pagar, a conta vira uma saída no financeiro."}</p>`}
+    ${abertas.length > vis.length || S.cpTodas ? `<div><button class="btn ghost sm" data-action="cp-todas">${S.cpTodas ? "Mostrar só os próximos 30 dias" : `Ver todas (${abertas.length})`}</button></div>` : ""}
+    ${pagasMes.length ? `<details><summary class="small muted" style="cursor:pointer">Pagas em ${esc(mesLongo(mes).toLowerCase())} (${pagasMes.length})</summary>
+      <div class="list" style="margin-top:8px">${pagasMes.map(c => `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto auto"><div class="who"><b>${esc(c.descricao)}</b><span>paga em ${esc(fmtDate(c.pago_em))}</span></div><div class="val">${money(c.valor)}</div><button class="btn ghost sm" data-action="cp-desfazer" data-id="${esc(c.id)}">Desfazer</button></div>`).join("")}</div>
+    </details>` : ""}
+  </section>`;
+}
+function formConta(c) {
+  const editando = !!c; c = c || { descricao: "", vencimento: today(), categoria: "Contas", conta: ls.get("fichas:fin-conta") || "", mensal: false };
+  const opts = arr => [...new Set(arr.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("");
+  openSheet(editando ? "Editar conta" : "Nova conta a pagar", `
+    <div class="field"><label for="cp-desc">Conta</label><input id="cp-desc" class="input" value="${esc(c.descricao)}" placeholder="Ex.: Luz, Aluguel, Parcela do carro" autocomplete="off" autofocus></div>
+    <div class="grid2"><div class="field"><label for="cp-valor">Valor (R$)</label><input id="cp-valor" class="input num" inputmode="decimal" placeholder="0,00" value="${esc(centsToInput(c.valor))}"></div>
+      <div class="field"><label for="cp-venc">Vencimento</label><input id="cp-venc" class="input" type="date" value="${esc(c.vencimento)}"></div></div>
+    <label class="check"><input type="checkbox" id="cp-mensal" ${c.mensal ? "checked" : ""}> Repete todo mês</label>
+    <div class="grid2"><div class="field"><label for="cp-cat">Categoria</label><input id="cp-cat" class="input" list="dl-cpcat" value="${esc(c.categoria)}" autocomplete="off"></div>
+      <div class="field"><label for="cp-conta">Pagar com</label><input id="cp-conta" class="input" list="dl-cpconta" value="${esc(c.conta)}" placeholder="Caixa, Banco…" autocomplete="off"></div></div>
+    <datalist id="dl-cpcat">${opts([...CAT_SAIDA, ...S.fin.map(f => f.categoria), ...S.cp.map(x => x.categoria)])}</datalist>
+    <datalist id="dl-cpconta">${opts(["Caixa", "Banco", "PIX", ...S.fin.map(f => f.conta)])}</datalist>
+    <div class="err-msg" id="cp-err" hidden></div>
+    <button type="submit" class="btn primary">${editando ? "Salvar" : "Cadastrar conta"}</button>
+    ${editando ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="cp-del">${I.trash}<span>Excluir conta</span></button></div>` : ""}
+  `, form => {
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const g = id => form.querySelector("#" + id).value.trim(), er = form.querySelector("#cp-err");
+      const v = parseMoney(g("cp-valor")), desc = g("cp-desc"), venc = g("cp-venc");
+      if (!desc) { er.textContent = "Digite o nome da conta."; er.hidden = false; return; }
+      if (v <= 0) { er.textContent = "Digite o valor."; er.hidden = false; return; }
+      if (!venc) { er.textContent = "Escolha o vencimento."; er.hidden = false; return; }
+      const mensal = form.querySelector("#cp-mensal").checked;
+      const row = { id: editando ? c.id : uuid(), descricao: desc, valor: v, vencimento: venc, categoria: g("cp-cat"), conta: g("cp-conta"), mensal,
+        dia: mensal ? +venc.slice(8) : null, pago_em: editando ? c.pago_em || null : null, fin_id: editando ? c.fin_id || null : null };
+      closeSheet();
+      enviar({ t: "cp", op: "up", id: row.id, row });
+      toast(editando ? "Conta salva" : "Conta cadastrada");
+    });
+    const del = form.querySelector("#cp-del");
+    if (del) { let armed = false; del.addEventListener("click", () => {
+      if (!armed) { armed = true; del.classList.add("armed"); del.querySelector("span").textContent = "Toque de novo para excluir"; return; }
+      closeSheet(); enviar({ t: "cp", op: "del", id: c.id }); toast("Conta excluída");
+    }); }
+  });
+}
+// pagar: vira uma saída no financeiro; conta mensal já ganha a do mês seguinte
+function pagarConta(c) {
+  const hoje = today(), finId = uuid();
+  enviar({ t: "fin", op: "up", id: finId, row: { id: finId, tipo: "saida", valor: c.valor, data: hoje, categoria: c.categoria || "Contas", conta: c.conta || "", descricao: c.descricao } });
+  enviar({ t: "cp", op: "up", id: c.id, row: { ...c, pago_em: hoje, fin_id: finId } });
+  if (c.mensal) {
+    const dia = c.dia || +c.vencimento.slice(8), prox = noDiaDoMes(c.vencimento, 1, dia);
+    if (!S.cp.some(x => x.id !== c.id && x.descricao === c.descricao && x.vencimento === prox)) {
+      const id = uuid();
+      enviar({ t: "cp", op: "up", id, row: { id, descricao: c.descricao, valor: c.valor, vencimento: prox, categoria: c.categoria, conta: c.conta, mensal: true, dia, pago_em: null, fin_id: null } });
+    }
+  }
+  toast(`${c.descricao} paga · ${money(c.valor)} lançado como saída`);
+}
+function desfazerPagamento(c) {
+  if (c.fin_id) enviar({ t: "fin", op: "del", id: c.fin_id });
+  if (c.mensal) { // a do mês seguinte, criada ao pagar, sai também (se ainda não foi paga)
+    const prox = noDiaDoMes(c.vencimento, 1, c.dia || +c.vencimento.slice(8));
+    const nx = S.cp.find(x => x.id !== c.id && !x.pago_em && x.descricao === c.descricao && x.vencimento === prox);
+    if (nx) enviar({ t: "cp", op: "del", id: nx.id });
+  }
+  enviar({ t: "cp", op: "up", id: c.id, row: { ...c, pago_em: null, fin_id: null } });
+  toast("Pagamento desfeito");
+}
+
 function formFin(x) {
   const editando = !!x; x = x || { tipo: "saida", data: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "Caixa", descricao: "" };
   let tipo = x.tipo;
@@ -1325,6 +1431,7 @@ function viewConta() {
       <div style="font-size:18px;font-weight:800">${esc(p.nome || S.user.email)}</div>
       <p class="small muted" style="margin:0">Você trabalha para <b>${esc(lojaNome())}</b>. Pode cadastrar clientes, receber pagamentos e marcar visitas${podeVender() ? " e lançar vendas" : ""}. Excluir e corrigir lançamentos fica com a loja.</p>
     </section>
+    ${viewAviso()}
     ${viewContas()}`;
   const adm = p.is_admin ? viewAdmin() : "";
   return `<h1 class="page-h">Conta</h1>
@@ -1352,7 +1459,78 @@ function viewConta() {
     ${viewEquipe()}
     ${viewBackups()}
     ${adm}
+    ${viewAviso()}
     ${viewContas()}`;
+}
+/* ---------- aviso diário no celular ---------- */
+const avisoSuportado = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const b64u = t => { const r = atob((t + "=".repeat((4 - t.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, ch => ch.charCodeAt(0)); };
+const regSW = () => comTempo(navigator.serviceWorker.ready, 8000);
+async function carregarAviso() {
+  if (!avisoSuportado() || !CFG.vapidPublica) { S.aviso = { suporte: false }; render(true); return; }
+  try {
+    const reg = await regSW(), sub = await reg.pushManager.getSubscription();
+    let row = null;
+    if (sub && S.authOk) { const { data } = await S.sb.from("push_inscricoes").select("hora").eq("endpoint", sub.endpoint).maybeSingle(); row = data; }
+    S.aviso = { suporte: true, ligado: !!row, hora: row ? row.hora : (ls.get("fichas:aviso-hora") ?? 7), permissao: Notification.permission };
+  } catch (_) { S.aviso = { suporte: true, ligado: false, hora: ls.get("fichas:aviso-hora") ?? 7, permissao: Notification.permission }; }
+  if (S.tab === "conta") render(true);
+}
+async function ligarAviso(hora) {
+  if (!S.authOk || !navigator.onLine) { toast("Sem internet. Conecte para ligar o aviso."); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") { S.aviso = { ...(S.aviso || {}), permissao: perm }; render(); toast("O celular não deixou mostrar avisos."); return; }
+  try {
+    const reg = await regSW();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(CFG.vapidPublica) });
+    const j = sub.toJSON();
+    const { error } = await S.sb.rpc("push_inscrever", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_hora: hora });
+    if (error) throw error;
+    ls.set("fichas:aviso-hora", hora);
+    S.aviso = { suporte: true, ligado: true, hora, permissao: "granted" }; render(); toast(`Aviso ligado: todo dia às ${hora}h`);
+  } catch (e) { toast("Não foi possível ligar o aviso: " + ((e && e.message) || e)); }
+}
+async function desligarAviso(silencioso) {
+  try {
+    const reg = await regSW(), sub = await reg.pushManager.getSubscription();
+    if (sub) { if (S.authOk) await S.sb.from("push_inscricoes").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+  } catch (_) {}
+  if (silencioso) return;
+  S.aviso = { ...(S.aviso || {}), ligado: false }; render(); toast("Aviso desligado");
+}
+function textoAvisoLocal() {
+  const arr = listaCobrarHoje(), hoje = today(), atr = arr.filter(c => resumo(c).visita < hoje).length;
+  const partes = [];
+  if (arr.length) partes.push(`${arr.length} ${arr.length === 1 ? "ficha" : "fichas"} para cobrar${atr ? ` (${atr} ${atr === 1 ? "atrasada" : "atrasadas"})` : ""}`);
+  if (ehAdmin()) { const cp = S.cp.filter(c => !c.pago_em && c.vencimento <= hoje); if (cp.length) partes.push(`${cp.length} ${cp.length === 1 ? "conta a pagar" : "contas a pagar"}`); }
+  return partes.join("\n") || "Nada para hoje. Quando houver, o aviso fica assim.";
+}
+async function testarAviso() {
+  try { const reg = await regSW(); await reg.showNotification("Fichas de hoje", { body: textoAvisoLocal(), icon: "icon.svg", badge: "icon.svg", tag: "fichas-dia" }); toast("Aviso de teste enviado"); }
+  catch (e) { toast("Não foi possível mostrar o aviso."); }
+}
+function viewAviso() {
+  const A = S.aviso;
+  let corpo;
+  if (!A) corpo = `<p class="small muted" style="margin:0">Carregando…</p>`;
+  else if (!A.suporte) corpo = ehIOS()
+    ? `<p class="small" style="margin:0">No iPhone, o aviso só funciona com o sistema instalado: no Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Abra o sistema pelo ícone novo e volte aqui.</p>`
+    : `<p class="small" style="margin:0">Este navegador não recebe avisos. No Android, use o Chrome.</p>`;
+  else if (A.permissao === "denied") corpo = `<p class="small" style="margin:0">Os avisos deste site estão bloqueados no celular. Libere em <b>Configurações do navegador &gt; Notificações</b> e volte aqui.</p>`;
+  else corpo = `<div class="row">
+      <div class="field" style="min-width:120px"><label for="aviso-hora">Horário</label><select id="aviso-hora" class="input">${Array.from({ length: 18 }, (_, i) => i + 5).map(h => `<option value="${h}" ${+A.hora === h ? "selected" : ""}>${h}h</option>`).join("")}</select></div>
+      <div class="grow"></div>
+      ${A.ligado ? `<span class="pill ok">Ligado</span>` : `<span class="pill open">Desligado</span>`}
+    </div>
+    <div class="row">${A.ligado ? `<button class="btn sm" data-action="aviso-teste">Testar aviso</button><button class="btn ghost sm" data-action="aviso-desligar">Desligar</button>`
+      : `<button class="btn primary sm" data-action="aviso-ligar">Ligar aviso</button>`}</div>`;
+  return `<section class="section"><div class="section-h"><h2>Aviso no celular</h2></div>
+    <div class="card pad" style="display:grid;gap:10px">
+      <p class="small muted" style="margin:0">Todo dia, no horário escolhido, o celular avisa quantas fichas há para cobrar${ehAdmin() ? " e as contas a pagar que vencem" : ""}. Funciona mesmo com o sistema fechado. Vale para a conta que ligou o aviso neste celular.</p>
+      ${corpo}
+    </div></section>`;
 }
 function viewContas() {
   const lista = contasSalvas();
@@ -2013,6 +2191,18 @@ app.addEventListener("click", async e => {
     case "logo-remover": salvarLogo(null); break;
     case "modo-visitas": ls.set(kModoVisitas(), b.dataset.m); render(); break;
     case "fin-novo": formFin(); break;
+    case "cp-nova": formConta(); break;
+    case "cp-editar": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) formConta(x); break; }
+    case "cp-pagar": {
+      const x = S.cp.find(f => f.id === b.dataset.id); if (!x) break;
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmar " + money(x.valor); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "Pagar"; } }, 4000); return; }
+      pagarConta(x); break;
+    }
+    case "cp-desfazer": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) desfazerPagamento(x); break; }
+    case "cp-todas": S.cpTodas = !S.cpTodas; render(); break;
+    case "aviso-ligar": b.disabled = true; await ligarAviso(+((document.getElementById("aviso-hora") || {}).value || 7)); break;
+    case "aviso-desligar": b.disabled = true; await desligarAviso(); break;
+    case "aviso-teste": testarAviso(); break;
     case "fin-editar": { const x = S.fin.find(f => f.id === b.dataset.id); if (x) formFin(x); break; }
     case "fin-mes": S.finMes = +b.dataset.d ? somaMes(S.finMes || today().slice(0, 7), +b.dataset.d) : today().slice(0, 7); render(); break;
     case "fin-csv": baixar(`financeiro-${today()}.csv`, new Blob([csvFin()], { type: "text/csv;charset=utf-8" })); break;
@@ -2061,6 +2251,7 @@ app.addEventListener("click", async e => {
 });
 app.addEventListener("change", e => {
   const id = e.target.id;
+  if (id === "aviso-hora") { const h = +e.target.value; ls.set("fichas:aviso-hora", h); if (S.aviso && S.aviso.ligado) ligarAviso(h); else if (S.aviso) S.aviso.hora = h; return; }
   if (id === "fin-fichas") { ls.set(kFinFichas(), e.target.checked); render(); return; }
   if (/^per-(mes|dia|ini|fim)$/.test(id)) { S.per = { ...(S.per || {}), [id.slice(4)]: e.target.value }; render(); return; }
   if (e.target.id === "receb-data") { const v = e.target.value; S.recebData = !v ? today() : v > today() ? today() : v; render(); }
@@ -2156,6 +2347,7 @@ async function enviarAuth(f) {
 }
 async function sair() {
   if (outbox.length && S.authOk) await flush();
+  if (S.authOk && avisoSuportado()) await desligarAviso(true); // este celular para de receber os avisos desta conta
   if (outbox.length && !confirm(`Ainda há ${outbox.length} lançamento(s) que não foram enviados por falta de internet. Eles ficam guardados neste aparelho e são enviados quando você entrar de novo com esta conta. Sair mesmo assim?`)) return;
   ls.del(K_LAST);
   if (S.user) { ls.del(kCache()); if (!outbox.length) ls.del(kOutbox()); esquecerConta(S.user.id); }
@@ -2205,7 +2397,7 @@ async function entrarOutraConta(email, senhaVencida) {
 }
 function sairLocal() {
   S.user = null; S.authOk = false; S.mode = "auth"; S.authTab = "entrar";
-  S.clientes = new Map(); S.produtos = []; S.fin = []; S.profile = null; S.loja = null; S.admin = null; S.equipe = null; outbox = [];
+  S.clientes = new Map(); S.produtos = []; S.fin = []; S.cp = []; S.aviso = null; S.profile = null; S.loja = null; S.admin = null; S.equipe = null; outbox = [];
   closeSheet(); render();
 }
 function erroConta(msg) {
@@ -2230,13 +2422,13 @@ async function carregarPerfil() {
   const cache = ls.get(kCache());
   outbox = migrarOutbox(ls.get(kOutbox()) || []); ls.set(kOutbox(), outbox);
   S.trocandoConta = false; // a fila agora é a desta conta
-  S.clientes = new Map(); S.produtos = []; S.fin = []; S.equipe = null; S.admin = null; S.backups = null; S.ultimaSync = 0;
+  S.clientes = new Map(); S.produtos = []; S.fin = []; S.cp = []; S.aviso = null; S.equipe = null; S.admin = null; S.backups = null; S.ultimaSync = 0;
   if (cache && cache.profile) {
     aplicarPerfil(cache.profile, cache.loja);
     if (S.mode === "app") {
       S.clientes = new Map((cache.clientes || []).map(c => [c.id, c]));
       S.produtos = cache.produtos || [];
-      S.fin = cache.fin || [];
+      S.fin = cache.fin || []; S.cp = cache.cp || [];
       applyOutboxLocally();
     }
     render();
@@ -2277,21 +2469,22 @@ async function _sincronizar() {
   if (S.mode === "recovery" || outra()) return;
   aplicarPerfil(prof, loja);
   if (S.mode !== "app") { saveCache(); render(); return; }
-  const [cl, pr, fi] = await Promise.all([
+  const [cl, pr, fi, cpg] = await Promise.all([
     S.sb.from("clientes").select("*").order("nome"),
     S.sb.from("produtos").select("id,nome,cat,preco").order("nome"),
     ehAdmin() ? S.sb.from("financeiro").select("id,tipo,valor,data,categoria,conta,descricao").order("data") : Promise.resolve({ data: [] }),
+    ehAdmin() ? S.sb.from("contas_pagar").select("id,descricao,valor,vencimento,categoria,conta,mensal,dia,pago_em,fin_id").order("vencimento") : Promise.resolve({ data: [] }),
   ]);
   if (outra()) return;
-  if (cl.error || pr.error || fi.error) {
-    const e = cl.error || pr.error || fi.error;
+  if (cl.error || pr.error || fi.error || cpg.error) {
+    const e = cl.error || pr.error || fi.error || cpg.error;
     if (antes !== "app") render();
     if (!isNetErr(e)) toast("Erro ao carregar: " + e.message);
     return;
   }
   S.clientes = new Map(cl.data.map(r => [r.id, fromRow(r)]));
   S.produtos = pr.data;
-  S.fin = fi.data || [];
+  S.fin = fi.data || []; S.cp = cpg.data || [];
   applyOutboxLocally();
   saveCache(); S.ultimaSync = Date.now();
   render(antes === "app");
@@ -2367,6 +2560,7 @@ async function start() {
   });
 }
 start();
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.abrir === "hoje" && S.mode === "app") { closeSheet(); setTab("hoje"); } });
 // guarda o sistema no aparelho para abrir sem internet
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(e => console.warn("sw", e)));
 })();

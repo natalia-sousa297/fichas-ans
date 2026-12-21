@@ -12,4 +12,7 @@ window.FICHAS_CONFIG = {
   pixChave: "83998321210",       // sua chave PIX
   pixNome: "Maria Natália de Lima Sousa",        // nome que aparece no PIX
   contatoWhatsapp: "83998321210",  // só números com DDD, ex.: "11987654321"
+
+  // Aviso diário no celular: chave pública de envio (não é segredo). A privada fica só no banco.
+  vapidPublica: "BDBvCg2rqf7PJW3-jvhTlx0Jix39ldngXTElHtuDgeJn6WJ5Rcrk0tUts1efAnbTvNQKdZW_fkoCTVL6wD-EBNM",
 };

@@ -1,6 +1,6 @@
 // Fichas ANS: guarda o sistema no aparelho para abrir sem internet.
 // Os dados das fichas ficam no próprio aparelho (cópia local) e no Supabase; aqui só ficam os arquivos do site.
-const VERSAO = "fichas-v7";
+const VERSAO = "fichas-v8";
 const ARQUIVOS = [
   "./", "index.html", "config.js", "icon.svg", "manifest.webmanifest",
   "vendor/supabase.js", "vendor/jspdf.umd.min.js",
@@ -58,4 +58,24 @@ self.addEventListener("fetch", e => {
   if (req.mode === "navigate") { e.respondWith(redePrimeiro(req, "index.html")); return; }
   if (url.pathname.endsWith("/config.js") || url.pathname.endsWith("/index.html")) { e.respondWith(redePrimeiro(req)); return; }
   e.respondWith(cacheAtualiza(req));
+});
+
+// aviso diário: mostra a notificação que o servidor mandou
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Fichas de hoje", {
+    body: d.body || "Abra para ver as cobranças do dia.",
+    icon: "icon.svg", badge: "icon.svg", tag: "fichas-dia", renotify: true,
+    data: { url: d.url || "./" },
+  }));
+});
+// tocar na notificação abre o sistema (ou traz para a frente se já estiver aberto)
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const alvo = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if (c.url.startsWith(self.registration.scope) && "focus" in c) { c.postMessage({ abrir: "hoje" }); return c.focus(); }
+    return self.clients.openWindow(alvo);
+  }));
 });

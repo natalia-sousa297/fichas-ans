@@ -17,14 +17,17 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/rota.sql`: ordem da rota
 - `supabase/recebimento.sql`: guarda quem recebeu cada pagamento, para o recebimento do dia
 - `supabase/cpf-vencimento.sql`: CPF e dia fixo de vencimento de cada cliente
-- `supabase/financeiro.sql`: rodar por último (aba Financeiro, só para a administração)
+- `supabase/financeiro.sql`: aba Financeiro, só para a administração
+- `supabase/contas-e-avisos.sql`: rodar por último (contas a pagar e aviso diário no celular)
+- `supabase/functions/aviso-diario/index.ts`: função que envia o aviso no celular, chamada de hora em hora pelo banco
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql` e `supabase/financeiro.sql`.
-2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora` e `backup_restaurar`. Cada uma confere dentro dela quem está chamando.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql` e `supabase/contas-e-avisos.sql`.
+   Depois publicar a função `supabase/functions/aviso-diario` (sem exigir login, verify_jwt = false), gerar um par de chaves VAPID e preencher uma vez a tabela `push_config` como explicado em `contas-e-avisos.sql`. A chave pública vai em `config.js` (`vapidPublica`). A chave privada e o segredo ficam só no banco, nunca no repositório.
+2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora`, `backup_restaurar` e `push_inscrever`. Cada uma confere dentro dela quem está chamando. Também são esperados: `push_config` sem regras (de propósito, só o servidor lê) e `pg_net` no esquema public (a extensão não pode ser movida).
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
 4. Criar um repositório no GitHub da usuária e publicar pelo GitHub Pages, a partir da raiz da branch `main`. O arquivo `.nojekyll` já está incluído.
 5. Pedir à usuária para configurar no painel do Supabase, em Authentication > URL Configuration, o Site URL e o Redirect URL com o endereço do GitHub Pages.
@@ -59,6 +62,21 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. **Contar os recebimentos das fichas como entrada**: os pagamentos recebidos nas fichas entram sozinhos, um total por dia, como "Fichas". Desmarque se preferir lançar à mão.
 5. Para começar com o dinheiro que já existe, lance uma **Entrada** com a categoria "Saldo inicial".
 6. As cópias automáticas da madrugada guardam só as fichas. Para guardar o financeiro, use o botão **Planilha** de vez em quando.
+
+## Contas a pagar (dentro do Financeiro)
+
+1. **+ Conta**: descrição, valor, vencimento, categoria, conta de onde sai e se **repete todo mês**.
+2. A lista mostra as atrasadas (em vermelho), as que vencem hoje e as dos próximos 30 dias. **Ver todas** mostra o resto.
+3. **Pagar**: toque uma vez, confira o valor e toque de novo em **Confirmar**. A conta vira uma saída no Financeiro. Se ela repete todo mês, a do mês seguinte é criada sozinha.
+4. **Desfazer** (em "Pagas") volta a conta para a lista e apaga a saída e a conta do mês seguinte criada no pagamento.
+5. **Agenda**: abre o Google Agenda com o lembrete já preenchido (mensal, se a conta repete). É só tocar em Salvar lá.
+
+## Aviso no celular
+
+1. Em **Conta > Aviso no celular**, escolha o horário e toque em **Ligar aviso**. O celular pede permissão: toque em Permitir.
+2. Todo dia, no horário escolhido, chega um aviso com as fichas a cobrar naquele dia (e, para a administração, as contas a pagar que vencem ou estão atrasadas). Se não houver nada, não chega aviso.
+3. No iPhone, primeiro adicione o sistema à Tela de Início (Compartilhar > Adicionar à Tela de Início) e abra por lá.
+4. O aviso vale para a conta que o ligou naquele celular. **Sair** da conta desliga o aviso. Funcionários recebem só a quantidade de fichas, sem valores.
 
 ## Totais por mês, dia ou período
 
