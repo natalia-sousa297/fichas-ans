@@ -47,6 +47,9 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. Você abre **Conta > Licenças** e toca em **Liberar**. O acesso vale para sempre: é pagamento único.
 5. Se precisar, dá para **Bloquear** o acesso depois.
 
+## Até quantas vezes
+- Cada produto da venda pode ser dividido de 1x até **18x** (antes era até 12x). O número fica em `MAX_VEZES` no `index.html`.
+
 ## Venda à vista (todas as contas)
 - Na tela **Visitas**, o botão **Venda à vista** abre duas opções:
   - **Sem ficha (venda na rua)**: a venda fica guardada numa ficha especial da loja chamada "Vendas à vista (sem ficha)". Dá para escrever o nome de quem comprou, se quiser.

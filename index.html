@@ -349,6 +349,7 @@ const I = {
 /* ---------- utilidades ---------- */
 const CATS = { sacolao: "Sacolão", limpeza: "Limpeza", casa: "Utilidades do lar" };
 const DEFAULT_CONFIG = { sacolaoParcelas: 2, prazoDias: 30 };
+const MAX_VEZES = 18; // até quantas vezes dá para dividir cada produto
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const money = c => BRL.format((c || 0) / 100);
@@ -465,13 +466,13 @@ const opcoesVenc = (sel, cfg) => `<option value="" ${sel ? "" : "selected"}>A ca
   Array.from({ length: 31 }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>Todo dia ${n} de cada mês</option>`).join("");
 
 /* gera parcelas: cada item é dividido nas vezes escolhidas, a cada "prazo" dias ou todo mês no dia fixo */
-function vezesPadrao(cat, cfg) { return cat === "sacolao" ? Math.max(1, Math.min(12, parseInt(cfg.sacolaoParcelas) || 1)) : 1; }
+function vezesPadrao(cat, cfg) { return cat === "sacolao" ? Math.max(1, Math.min(MAX_VEZES, parseInt(cfg.sacolaoParcelas) || 1)) : 1; }
 function gerarParcelas(itens, primeiroVenc, cfg, dia) {
   const porData = new Map();
   const prazo = Math.max(1, parseInt(cfg.prazoDias) || 30);
   for (const it of itens) {
     const t = Math.round(it.qtd * it.preco);
-    const n = Math.max(1, Math.min(12, parseInt(it.vezes) || vezesPadrao(it.cat, cfg)));
+    const n = Math.max(1, Math.min(MAX_VEZES, parseInt(it.vezes) || vezesPadrao(it.cat, cfg)));
     const base = Math.floor(t / n), sobra = t - base * n;
     for (let i = 0; i < n; i++) { const d = i === 0 ? primeiroVenc : dia ? noDiaDoMes(primeiroVenc, i, dia) : addDays(primeiroVenc, prazo * i); porData.set(d, (porData.get(d) || 0) + base + (i === 0 ? sobra : 0)); }
   }
@@ -1604,7 +1605,7 @@ function viewConta() {
       <div class="field"><label for="c-loja">Nome da loja</label><input id="c-loja" class="input" value="${esc(p.loja_nome)}"></div>
       <div class="field"><label for="c-tel">WhatsApp</label><input id="c-tel" class="input num" type="tel" value="${esc(p.telefone)}"></div>
       <div class="grid2">
-        <div class="field"><label for="cfg-parc">Sacolão: vezes padrão</label><input id="cfg-parc" class="input num" type="number" min="1" max="12" inputmode="numeric" value="${esc(S.config.sacolaoParcelas)}"></div>
+        <div class="field"><label for="cfg-parc">Sacolão: vezes padrão</label><input id="cfg-parc" class="input num" type="number" min="1" max="${MAX_VEZES}" inputmode="numeric" value="${esc(S.config.sacolaoParcelas)}"></div>
         <div class="field"><label for="cfg-prazo">Prazo (dias)</label><input id="cfg-prazo" class="input num" type="number" min="1" max="120" inputmode="numeric" value="${esc(S.config.prazoDias)}"></div>
       </div>
       <p class="small muted" style="margin:0">Na venda, o Sacolão já vem em ${esc(S.config.sacolaoParcelas)}x e os outros produtos em 1x, com ${esc(S.config.prazoDias)} dias entre as parcelas. Você pode mudar as vezes de cada produto na hora.</p>
@@ -1981,7 +1982,7 @@ function formVenda(c, venda, modo = {}) {
   if (editando && diaCli && draft.venc) draft.venc = noDiaDoMes(draft.venc, 0, diaCli);
   if (!draft.itens.length) draft.itens.push(novoItem());
   const opts = S.produtos.map(p => `<option value="${esc(p.nome)}">${esc(CATS[p.cat])} · ${money(p.preco)}</option>`).join("");
-  const vezesOpts = sel => Array.from({ length: 12 }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>${n}x</option>`).join("");
+  const vezesOpts = sel => Array.from({ length: MAX_VEZES }, (_, i) => i + 1).map(n => `<option value="${n}" ${+sel === n ? "selected" : ""}>${n}x</option>`).join("");
   const ligado = editando ? (c.pagamentos || []).find(p => p.venda === venda.id) : null;
   const formaIni = (ligado && ligado.forma) || ls.get(kForma()) || "dinheiro";
   const titulo = semFicha ? (editando ? "Editar venda à vista" : "Venda à vista (sem ficha)") : (editando ? (avista ? "Editar venda à vista · " : "Editar compra · ") : "Nova venda · ") + (semFicha ? "" : c.nome.split(" ")[0]);
@@ -2026,7 +2027,7 @@ function formVenda(c, venda, modo = {}) {
         </div>
         <div class="li-foot"><span class="li-sub" data-sub>${subTxt(it)}</span>${draft.itens.length > 1 ? `<button type="button" class="btn ghost sm" data-rm="${it.k}">${I.trash} Remover</button>` : ""}</div>
       </div>`).join("");
-    const parsed = () => draft.itens.map(it => ({ nome: it.nome.trim(), cat: it.cat, qtd: parseQty(it.qtd), preco: parseMoney(it.preco), vezes: Math.max(1, Math.min(12, parseInt(it.vezes) || 1)) })).filter(it => it.nome && it.qtd > 0 && it.preco > 0);
+    const parsed = () => draft.itens.map(it => ({ nome: it.nome.trim(), cat: it.cat, qtd: parseQty(it.qtd), preco: parseMoney(it.preco), vezes: Math.max(1, Math.min(MAX_VEZES, parseInt(it.vezes) || 1)) })).filter(it => it.nome && it.qtd > 0 && it.preco > 0);
     const updateSum = () => {
       const its = parsed();
       const total = its.reduce((s, it) => s + Math.round(it.qtd * it.preco), 0);
@@ -2530,7 +2531,7 @@ app.addEventListener("submit", async e => {
   }
   if (f.id === "loja-form") {
     e.preventDefault();
-    const parc = Math.max(1, Math.min(12, parseInt(f.querySelector("#cfg-parc").value) || 2));
+    const parc = Math.max(1, Math.min(MAX_VEZES, parseInt(f.querySelector("#cfg-parc").value) || 2));
     const prazo = Math.max(1, Math.min(120, parseInt(f.querySelector("#cfg-prazo").value) || 30));
     const patch = { loja_nome: f.querySelector("#c-loja").value.trim(), telefone: f.querySelector("#c-tel").value.trim(), config: { ...S.config, sacolaoParcelas: parc, prazoDias: prazo, funcVendas: f.querySelector("#cfg-funcvendas").checked } };
     const { error } = await S.sb.from("profiles").update(patch).eq("id", S.user.id);
