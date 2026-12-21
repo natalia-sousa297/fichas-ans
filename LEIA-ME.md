@@ -16,13 +16,14 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/logo.sql`: logo de cada loja
 - `supabase/rota.sql`: ordem da rota
 - `supabase/recebimento.sql`: guarda quem recebeu cada pagamento, para o recebimento do dia
-- `supabase/cpf-vencimento.sql`: rodar por último (CPF e dia fixo de vencimento de cada cliente)
+- `supabase/cpf-vencimento.sql`: CPF e dia fixo de vencimento de cada cliente
+- `supabase/financeiro.sql`: rodar por último (aba Financeiro, só para a administração)
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql` e `supabase/cpf-vencimento.sql`.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql` e `supabase/financeiro.sql`.
 2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora` e `backup_restaurar`. Cada uma confere dentro dela quem está chamando.
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
 4. Criar um repositório no GitHub da usuária e publicar pelo GitHub Pages, a partir da raiz da branch `main`. O arquivo `.nojekyll` já está incluído.
@@ -49,6 +50,15 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. Essas travas valem no banco de dados, não só na tela.
 5. Para tirar o acesso, toque em **Remover**. Para devolver, **Devolver acesso**.
 6. Funcionário não paga licença. Se a loja for bloqueada, os funcionários dela também perdem o acesso.
+
+## Financeiro (só a administração)
+
+1. A aba **Financeiro** aparece só para a conta de administração (`is_admin`). As lojas que compraram o sistema não veem a aba, e o banco recusa qualquer leitura ou gravação delas nessa tabela.
+2. **Lançar**: saída ou entrada, valor, data, conta (Caixa, Banco, PIX…), categoria e descrição. Toque num lançamento para corrigir ou excluir.
+3. O painel mostra entradas, saídas e saldo do mês, saldo em caixa (tudo até o fim do mês escolhido), gráfico dos últimos 12 meses, onde o dinheiro saiu por categoria, saldo por conta e a lista do mês.
+4. **Contar os recebimentos das fichas como entrada**: os pagamentos recebidos nas fichas entram sozinhos, um total por dia, como "Fichas". Desmarque se preferir lançar à mão.
+5. Para começar com o dinheiro que já existe, lance uma **Entrada** com a categoria "Saldo inicial".
+6. As cópias automáticas da madrugada guardam só as fichas. Para guardar o financeiro, use o botão **Planilha** de vez em quando.
 
 ## Totais por mês, dia ou período
 
