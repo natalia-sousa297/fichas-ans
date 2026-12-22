@@ -24,3 +24,6 @@ create policy "fin_plano: só administração" on public.fin_plano
 -- Data a partir da qual os recebimentos das fichas entram sozinhos no financeiro.
 -- Antes dela, as entradas foram trazidas de outro app (assim nada é contado duas vezes).
 alter table public.fin_plano add column if not exists fichas_desde date;
+
+-- Desde dez/2026 o app usa a coluna "salario" como a PORCENTAGEM do salário (0 = padrão de 30%).
+-- O lucro da empresa é o que sobra: 100 - salario - merc - reserva. A conta é feita por semana.

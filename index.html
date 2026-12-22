@@ -124,6 +124,12 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .fin-tip b { display: block; font-size: 13px; }
 .sal-box { display: grid; gap: 4px; border-left: 4px solid var(--accent); padding: 14px 16px; }
 .sal-box b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.potes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pote { background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 3px; align-content: start; }
+.pote b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.pote.p-sal { border-top-color: var(--accent); } .pote.p-merc { border-top-color: var(--fin-in); } .pote.p-res { border-top-color: var(--sun); } .pote.p-luc { border-top-color: var(--ink); }
+.tbl-sem table { font-size: 13px; } .tbl-sem th, .tbl-sem td { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+tr.sel td { background: var(--accent-soft, rgba(0,0,0,.04)); font-weight: 700; } tr.tot td { border-top: 2px solid var(--line); }
 .sal-box.ok b { color: var(--accent); } .sal-box.warn { border-left-color: var(--sun); } .sal-box.late { border-left-color: var(--danger); } .sal-box.late b { color: var(--danger); }
 .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
 .item .who span.pill.pes { display: inline-block; width: auto; color: var(--accent); font-size: 11px; margin-right: 4px; }
@@ -1053,7 +1059,7 @@ function mostrarDicaFin(el) {
 function viewFinanceiro() {
   const mes = S.finMes || today().slice(0, 7), ini = mes + "-01", fim = fimMes(mes);
   const lanc = lancamentosFin();
-  if (S.finVista === "salario") return cabecFin(mes) + viewSalario(mes, lanc);
+  if (S.finVista === "salario") return cabecFin(mes) + viewSalario(lanc);
   const gf = S.finGrupo || "", lg = gf ? lanc.filter(x => grupoDe(x) === gf) : lanc;
   const doMes = lg.filter(x => x.data >= ini && x.data <= fim);
   const ent = doMes.filter(x => x.tipo === "entrada").reduce((s, x) => s + x.valor, 0);
@@ -1113,111 +1119,124 @@ function cabecFin(mes) {
   const v = S.finVista === "salario";
   return `<div class="row"><h1 class="page-h grow" style="margin:0">Financeiro</h1><button class="btn primary" data-action="fin-novo">${I.plus} Lançar</button></div>
     <div class="seg" role="group" aria-label="Vista"><button type="button" data-action="fin-vista" data-v="caixa" aria-pressed="${!v}">Entradas e saídas</button><button type="button" data-action="fin-vista" data-v="salario" aria-pressed="${v}">Meu salário</button></div>
-    <div class="row fin-nav">
+    ${v ? "" : `<div class="row fin-nav">
       <button class="btn sm" data-action="fin-mes" data-d="-1" aria-label="Mês anterior">‹</button>
       <b>${esc(mesLongo(mes))}</b>
       <button class="btn sm" data-action="fin-mes" data-d="1" aria-label="Mês seguinte">›</button>
       ${mes !== today().slice(0, 7) ? `<button class="btn ghost sm" data-action="fin-mes" data-d="0">Este mês</button>` : ""}
-    </div>`;
+    </div>`}`;
 }
-/* ---------- Meu salário: quanto pode tirar sem desfalcar a empresa ---------- */
-const planoSal = () => ({ salario: 0, merc: 50, reserva: 10, ...(S.plano.find(p => p.id === S.user.id) || S.plano[0] || {}) });
+/* ---------- Meu salário: divisão de tudo que entra, semana a semana ---------- */
+// fin_plano.salario guarda a % do salário (antes era um valor fixo por mês; 0 = padrão de 30%)
+// lucro da empresa = o que sobra: 100 − salário − mercadoria − reserva
+const planoSal = () => {
+  const r = { salario: 0, merc: 50, reserva: 10, ...(S.plano.find(p => p.id === S.user.id) || S.plano[0] || {}) };
+  const sal = r.salario > 0 && r.salario <= 100 ? r.salario : 30;
+  return { ...r, sal, lucro: Math.max(0, 100 - sal - r.merc - r.reserva) };
+};
 const ehCat = (x, lista) => lista.includes(norm(x.categoria || ""));
 const CAT_RETIRADA = ["meu salario", "gasto pessoal", "pro-labore", "pro labore", "retirada"];
 const CAT_MERC = ["mercadoria", "fornecedores"];
 const ehAjuste = x => /^(saldo|ajuste|emprestimo)/.test(norm(x.categoria || "")); // não é dinheiro ganho
-// números de um mês: recebido, separado para mercadoria e reserva, despesas e o que a empresa aguenta pagar de salário
-function contaMes(mes, lanc, pl) {
-  const ini = mes + "-01", fim = fimMes(mes), hoje = today();
-  const doMes = lanc.filter(x => x.data >= ini && x.data <= fim);
-  const rec = doMes.filter(x => x.tipo === "entrada" && grupoDe(x) === "empresa" && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
-  const sai = doMes.filter(x => x.tipo === "saida");
-  const ehRetirada = x => grupoDe(x) === "pessoal" || ehCat(x, CAT_RETIRADA);
-  const retirado = sai.filter(ehRetirada).reduce((s, x) => s + x.valor, 0);
-  const mercGasto = sai.filter(x => !ehRetirada(x) && ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
-  const despPagas = sai.filter(x => !ehRetirada(x) && !ehCat(x, CAT_MERC) && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
-  const ehAtual = mes === hoje.slice(0, 7);
-  const abertasMes = S.cp.filter(c => !c.pago_em && c.vencimento <= fim && (c.vencimento >= ini || ehAtual));
-  const despAbertas = abertasMes.filter(c => grupoDe(c) === "empresa").reduce((s, c) => s + c.valor, 0);
-  const pesAbertas = abertasMes.filter(c => grupoDe(c) === "pessoal").reduce((s, c) => s + c.valor, 0);
-  const merc = Math.round(rec * pl.merc / 100), reserva = Math.round(rec * pl.reserva / 100), desp = despPagas + despAbertas;
-  const aguenta = rec - merc - reserva - desp;
-  return { rec, merc, mercGasto, reserva, despPagas, despAbertas, pesAbertas, desp, aguenta, retirado, sobra: aguenta - retirado };
+const ehRetirada = x => x.tipo === "saida" && (grupoDe(x) === "pessoal" || ehCat(x, CAT_RETIRADA));
+const segundaDe = iso => { const d = toDate(iso); return addDays(iso, -((d.getDay() + 6) % 7)); };
+const semanaAtual = () => S.salSemana || segundaDe(today());
+// números de um período: o que entrou, a divisão e o que você já tirou
+function contaPeriodo(ini, fim, lanc, pl) {
+  const per = lanc.filter(x => x.data >= ini && x.data <= fim);
+  const rec = per.filter(x => x.tipo === "entrada" && grupoDe(x) === "empresa" && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
+  const tirou = per.filter(ehRetirada).reduce((s, x) => s + x.valor, 0);
+  const contasEmp = per.filter(x => x.tipo === "saida" && !ehRetirada(x) && !ehCat(x, CAT_MERC) && !ehAjuste(x)).reduce((s, x) => s + x.valor, 0);
+  const mercGasto = per.filter(x => x.tipo === "saida" && !ehRetirada(x) && ehCat(x, CAT_MERC)).reduce((s, x) => s + x.valor, 0);
+  const sal = Math.round(rec * pl.sal / 100), merc = Math.round(rec * pl.merc / 100), reserva = Math.round(rec * pl.reserva / 100);
+  return { rec, tirou, contasEmp, mercGasto, sal, merc, reserva, lucro: rec - sal - merc - reserva, pode: sal - tirou };
 }
-function viewSalario(mes, lanc) {
-  const pl = planoSal(), m = contaMes(mes, lanc, pl), atual = mes === today().slice(0, 7);
-  const teto = Math.max(0, pl.salario > 0 ? Math.min(pl.salario, m.aguenta) : m.aguenta);
-  const pode = teto - m.retirado;
-  let aviso;
-  if (!m.rec) aviso = `<div class="card"><p style="margin:0">Nada recebido em ${esc(mesLongo(mes).toLowerCase())} ainda. O salário sai do dinheiro que já entrou.</p></div>`;
-  else if (m.retirado > Math.max(0, m.aguenta)) aviso = `<div class="card sal-box late"><span class="eyebrow">Atenção</span><b>${money(m.retirado - Math.max(0, m.aguenta))} a mais</b><p class="small" style="margin:0">Você tirou mais do que a empresa aguentou ${atual ? "este mês até agora" : "neste mês"}. Esse dinheiro saiu da mercadoria, da reserva ou das contas. Tente devolver ou tirar menos no próximo mês.</p></div>`;
-  else if (pl.salario > 0 && m.retirado > pl.salario) aviso = `<div class="card sal-box warn"><span class="eyebrow">Passou do combinado</span><b>${money(m.retirado - pl.salario)} acima do seu salário</b><p class="small" style="margin:0">A empresa aguentou, mas o combinado era ${money(pl.salario)}. Se sobrou, deixe a outra metade na empresa.</p></div>`;
-  else aviso = `<div class="card sal-box ok"><span class="eyebrow">${m.retirado ? "Ainda pode tirar" : "Pode tirar"} ${atual ? "este mês" : "neste mês"}</span><b>${money(Math.max(0, pode))}</b>
-      <p class="small" style="margin:0">${pl.salario > 0 && m.aguenta < pl.salario
-        ? `A empresa ${atual ? "ainda " : ""}não aguenta o salário todo de ${money(pl.salario)}: o que entrou ${atual ? "até agora " : ""}só cobre ${money(Math.max(0, m.aguenta))}.${atual ? " Espere entrar mais antes de tirar o resto." : ""}`
-        : pl.salario > 0 ? `Seu salário combinado é ${money(pl.salario)}${m.retirado ? `, e você já tirou ${money(m.retirado)}` : ""}.` : `Isso é tudo o que sobra depois de separar mercadoria, reserva e contas. Combine um salário fixo em <b>Ajustar</b> para não tirar tudo.`}</p></div>`;
-  const pc = v => m.rec ? Math.max(0, Math.min(100, Math.round(v / m.rec * 100))) : 0;
-  const linha = (nome, v, cor, extra) => `<div class="fin-cat"><div class="ln"><span>${nome}</span><b>${v < 0 ? "−" : ""}${money(Math.abs(v))}</b></div>
-      <div class="bar"><i style="width:${Math.max(v > 0 ? 2 : 0, pc(v))}%;background:var(${cor})"></i></div>${extra ? `<div class="small muted">${extra}</div>` : ""}</div>`;
-  const divisao = m.rec ? `<section class="section"><div class="section-h"><h2>Para onde vai o que entrou</h2></div><div class="card">
-      <div class="fin-cat"><div class="ln"><span><b>Recebido ${atual ? "até hoje" : "no mês"}</b></span><b>${money(m.rec)}</b></div></div>
-      ${linha(`Repor mercadoria (${pl.merc}%)`, m.merc, "--fin-in", m.mercGasto ? `Já comprou ${money(m.mercGasto)} em mercadoria neste mês.` : "")}
-      ${linha("Contas da empresa", m.desp, "--fin-out", m.despAbertas ? `${money(m.despPagas)} pagas e ${money(m.despAbertas)} ainda a pagar.` : "")}
-      ${linha(`Reserva para atrasos (${pl.reserva}%)`, m.reserva, "--sun")}
-      ${linha("Você tirou", m.retirado, "--accent", "Tudo que é Pessoal, mais o que você lançou como Meu salário.")}
-      ${linha("Sobra na empresa", m.sobra, "--line")}
-    </div></section>` : "";
-  // últimos 6 meses
-  const meses = Array.from({ length: 6 }, (_, i) => somaMes(mes, -i));
-  const hist = meses.map(mm => ({ mm, ...contaMes(mm, lanc, pl) })).filter(h => h.rec || h.retirado);
-  const histHTML = hist.length > 1 ? `<section class="section"><div class="section-h"><h2>Últimos meses</h2></div><div class="tbl-wrap"><table><thead><tr><th>Mês</th><th class="r">Recebido</th><th class="r">Podia tirar</th><th class="r">Você tirou</th></tr></thead>
-      <tbody>${hist.map(h => `<tr><td>${esc(mesLongo(h.mm))}</td><td class="r">${money(h.rec)}</td><td class="r">${money(Math.max(0, pl.salario > 0 ? Math.min(pl.salario, h.aguenta) : h.aguenta))}</td><td class="r" style="${h.retirado > Math.max(0, h.aguenta) ? "color:var(--danger);font-weight:700" : ""}">${money(h.retirado)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
-  // reserva que já devia estar guardada (desde o primeiro recebimento)
-  const todosMeses = [...new Set(lanc.map(x => (x.data || "").slice(0, 7)).filter(Boolean))].filter(mm => mm <= mes);
-  const resTotal = todosMeses.reduce((s, mm) => s + contaMes(mm, lanc, pl).reserva, 0);
-  return `
-    ${aviso}
-    <div class="row" style="flex-wrap:wrap;gap:8px">
-      <button class="btn primary" data-action="sal-tirar">${I.plus} Tirar salário</button>
-      <button class="btn" data-action="sal-pessoal">Conta pessoal paga</button>
-      <button class="btn ghost" data-action="sal-plano">${I.edit} Ajustar</button>
+const sm = v => money(v).replace(/^R\$\s*/, "");
+const diaMes = iso => iso.slice(8) + "/" + iso.slice(5, 7);
+function viewSalario(lanc) {
+  const pl = planoSal(), hoje = today(), ini = semanaAtual(), fim = addDays(ini, 6), atual = ini === segundaDe(hoje);
+  const w = contaPeriodo(ini, fim, lanc, pl);
+  const nesta = atual ? "nesta semana" : "naquela semana";
+  let card;
+  if (w.tirou > w.sal) card = `<div class="card sal-box late"><span class="eyebrow">Você passou dos seus ${pl.sal}%</span><b>${money(w.tirou - w.sal)} a mais</b>
+      <p class="small" style="margin:0">Entrou ${money(w.rec)} ${nesta}, então o seu salário era ${money(w.sal)}, e você tirou ${money(w.tirou)}. Esse dinheiro saiu da mercadoria ou da reserva. Na próxima semana, tire menos.</p></div>`;
+  else if (w.rec && w.tirou === w.sal) card = `<div class="card sal-box ok"><span class="eyebrow">${atual ? "Nesta semana" : "Naquela semana"}</span><b>Salário já tirado</b>
+      <p class="small" style="margin:0">Entrou ${money(w.rec)} e você tirou os seus ${money(w.sal)} certinho.${atual ? " Se entrar mais dinheiro até domingo, aparece aqui o que mais pode tirar." : ""}</p></div>`;
+  else if (!w.rec) card = `<div class="card sal-box"><span class="eyebrow">${atual ? "Nesta semana" : "Naquela semana"}</span><b>Nada entrou ${atual ? "ainda" : ""}</b>
+      <p class="small" style="margin:0">O seu salário é ${pl.sal}% do que entra. Quando você receber das fichas, o valor aparece aqui.</p></div>`;
+  else card = `<div class="card sal-box ok"><span class="eyebrow">${w.tirou ? (atual ? "Nesta semana ainda pode tirar" : "Naquela semana ainda podia tirar") : (atual ? "Nesta semana, tire para você" : "Naquela semana, podia tirar")}</span><b>${money(Math.max(0, w.pode))}</b>
+      <p class="small" style="margin:0">Entrou ${money(w.rec)} ${nesta}. O seu salário é ${pl.sal}% disso: ${money(w.sal)}.${w.tirou ? ` Você já tirou ${money(w.tirou)}.` : ""}</p></div>`;
+  const pote = (cls, nome, pct, v, txt) => `<div class="pote ${cls}"><span class="eyebrow">${nome} · ${pct}%</span><b>${money(Math.max(0, v))}</b><span class="small muted">${txt}</span></div>`;
+  const potes = `<section class="section"><div class="section-h"><h2>Como dividir o que entrou ${nesta}</h2></div>
+    <div class="potes">
+      ${pote("p-sal", "Seu salário", pl.sal, w.sal, w.tirou ? `Você já tirou ${money(w.tirou)}` : "É seu. Passe para a sua conta.")}
+      ${pote("p-merc", "Mercadoria", pl.merc, w.merc, w.mercGasto ? `Já comprou ${money(w.mercGasto)}` : "Para comprar produtos de novo.")}
+      ${pote("p-res", "Reserva", pl.reserva, w.reserva, "Guarde para atrasos e calotes.")}
+      ${pote("p-luc", "Lucro da empresa", pl.lucro, w.lucro, w.contasEmp ? `Contas da empresa pagas: ${money(w.contasEmp)}` : "Paga as contas da empresa. O resto fica guardado.")}
     </div>
-    <p class="small muted" style="margin:0">Salário combinado: <b>${pl.salario ? money(pl.salario) : "não definido"}</b> · mercadoria ${pl.merc}% · reserva ${pl.reserva}%</p>
-    ${m.pesAbertas ? `<div class="card sal-box warn"><span class="eyebrow">Contas pessoais ainda a pagar ${atual ? "este mês" : "neste mês"}</span><b>${money(m.pesAbertas)}</b><p class="small" style="margin:0">Aluguel, cartões e outras contas suas que ainda vencem${atual ? " (e as atrasadas)" : ""}. Elas saem do seu salário: guarde esse valor do que você pode tirar.</p></div>` : ""}
-    ${divisao}
-    ${resTotal ? `<div class="card"><span class="eyebrow">Reserva que já devia estar guardada</span><p style="margin:4px 0 0"><b>${money(resTotal)}</b> <span class="small muted">(${pl.reserva}% de tudo que entrou até ${esc(mesLongo(mes).toLowerCase())}). Deixe esse dinheiro separado, numa poupança da empresa, para cobrir atrasos e calotes.</span></p></div>` : ""}
-    ${histHTML}
+    <p class="small muted" style="margin:0">De cada <b>R$ 100</b> que entra: <b>R$ ${pl.sal}</b> é seu, <b>R$ ${pl.merc}</b> volta para a mercadoria, <b>R$ ${pl.reserva}</b> vai para a reserva e <b>R$ ${pl.lucro}</b> fica de lucro da empresa.</p></section>`;
+  // semanas do mês
+  const mes = ini.slice(0, 7), mIni = mes + "-01", mFim = fimMes(mes);
+  const semanas = [];
+  for (let d = segundaDe(mIni); d <= mFim; d = addDays(d, 7)) {
+    const a = d < mIni ? mIni : d, z = addDays(d, 6) > mFim ? mFim : addDays(d, 6);
+    if (a > hoje) break;
+    semanas.push({ d, a, z, ...contaPeriodo(a, z, lanc, pl) });
+  }
+  const m = contaPeriodo(mIni, mFim, lanc, pl);
+  const tab = semanas.length ? `<section class="section"><div class="section-h"><h2>Semanas de ${esc(mesLongo(mes).toLowerCase())}</h2></div>
+    <div class="tbl-wrap tbl-sem"><table><thead><tr><th>Semana</th><th class="r">Entrou (R$)</th><th class="r">Seu ${pl.sal}%</th><th class="r">Tirou</th></tr></thead>
+    <tbody>${semanas.map(x => `<tr${x.d === ini ? ' class="sel"' : ""}><td>${x.a.slice(8)} a ${diaMes(x.z)}</td><td class="r">${sm(x.rec)}</td><td class="r">${sm(x.sal)}</td><td class="r" style="${x.tirou > x.sal ? "color:var(--danger);font-weight:700" : ""}">${sm(x.tirou)}</td></tr>`).join("")}
+      <tr class="tot"><td><b>Mês</b></td><td class="r"><b>${sm(m.rec)}</b></td><td class="r"><b>${sm(m.sal)}</b></td><td class="r"><b>${sm(m.tirou)}</b></td></tr></tbody></table></div>
+    <p class="small muted" style="margin:0">${m.tirou > m.sal ? `<b style="color:var(--danger)">No mês, você tirou ${money(m.tirou - m.sal)} a mais do que os seus ${pl.sal}%.</b>` : m.sal - m.tirou > 0 ? `No mês, ainda tem <b>${money(m.sal - m.tirou)}</b> do seu salário que você não tirou.` : "No mês, você tirou certinho os seus " + pl.sal + "%."} "Você tirou" conta tudo que é Pessoal e o que foi lançado como Meu salário.</p></section>` : "";
+  const pesAbertas = S.cp.filter(c => !c.pago_em && grupoDe(c) === "pessoal" && c.vencimento <= fim).reduce((s, c) => s + c.valor, 0);
+  return `
+    <div class="row fin-nav">
+      <button class="btn sm" data-action="sal-sem" data-d="-7" aria-label="Semana anterior">‹</button>
+      <b>Semana de ${diaMes(ini)} a ${diaMes(fim)}</b>
+      <button class="btn sm" data-action="sal-sem" data-d="7" aria-label="Semana seguinte">›</button>
+      ${atual ? "" : `<button class="btn ghost sm" data-action="sal-sem" data-d="0">Esta semana</button>`}
+    </div>
+    ${card}
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <button class="btn primary" data-action="sal-tirar">${I.plus} Tirei meu salário</button>
+      <button class="btn" data-action="sal-pessoal">Paguei conta pessoal</button>
+      <button class="btn ghost" data-action="sal-plano">${I.edit} Mudar %</button>
+    </div>
+    ${pesAbertas ? `<div class="card sal-box warn"><span class="eyebrow">Suas contas pessoais para pagar até ${diaMes(fim)}</span><b>${money(pesAbertas)}</b><p class="small" style="margin:0">Aluguel, cartão e outras contas suas. Pague com o seu salário, não com o dinheiro da mercadoria.</p></div>` : ""}
+    ${potes}
+    ${tab}
     <details class="card"><summary style="cursor:pointer;font-weight:700">Dicas para não tirar demais</summary>
       <ol class="small" style="margin:10px 0 0;padding-left:20px;display:grid;gap:8px">
-        <li><b>Duas contas no banco</b>: uma da empresa (onde caem os PIX das clientes) e uma sua. Conta pessoal nunca é paga pela conta da empresa.</li>
-        <li><b>Salário fixo, no mesmo dia</b>: tire uma vez por mês e passe para a sua conta. Pegar "um pouquinho" do caixa durante o mês é o que faz perder o controle.</li>
-        <li><b>Conte só o que já recebeu</b>: venda a prazo ainda não é dinheiro. O salário sai do que entrou de verdade.</li>
-        <li><b>Primeiro a mercadoria</b>: separe antes o dinheiro para repor o que vendeu. Senão o estoque acaba.</li>
-        <li><b>Reserva para atrasos</b>: sempre tem cliente que atrasa. Guarde de 5% a 10% do que entra.</li>
-        <li><b>Sobrou no fim do mês?</b> Só depois de pagar tudo, tire no máximo metade como extra. A outra metade fica na empresa para crescer.</li>
-        <li><b>Gastou algo pessoal com dinheiro da empresa?</b> Lance como <b>Pessoal</b>. Conta como parte do seu salário.</li>
-        <li><b>Contas pessoais</b>: pague casa, luz e mercado só com o seu salário. Anote primeiro as contas fixas da casa; o que sobrar é para o resto. Se não fechar, aumente o salário aos poucos, conforme a empresa cresce.</li>
+        <li><b>Toda semana, o mesmo dia</b>: por exemplo, todo sábado, abra esta tela e tire só o valor do cartão verde.</li>
+        <li><b>Duas contas no banco</b>: uma da empresa (onde caem os PIX) e uma sua. Passe o seu salário para a sua conta e pague a casa só com ela.</li>
+        <li><b>Pegou dinheiro do caixa para algo seu?</b> Lance como <b>Pessoal</b>. Já conta como parte do seu salário.</li>
+        <li><b>Mercadoria e reserva não se mexe</b>: a mercadoria é para comprar produtos de novo, e a reserva é para quando cliente atrasa.</li>
+        <li><b>Semana fraca?</b> O salário é menor mesmo. Não complete com o dinheiro da mercadoria.</li>
       </ol>
     </details>`;
 }
 function formPlano() {
   const pl = planoSal();
-  openSheet("Ajustar divisão", `
-    <div class="field"><label for="pl-sal">Meu salário por mês (R$)</label><input id="pl-sal" class="input num" inputmode="decimal" placeholder="0,00" value="${esc(pl.salario ? centsToInput(pl.salario) : "")}" style="font-size:22px;font-weight:700"></div>
-    <p class="small muted" style="margin:-6px 0 0">Um valor fixo que você tira todo mês. Comece baixo: dá para aumentar depois.</p>
-    <div class="grid2"><div class="field"><label for="pl-merc">Mercadoria (%)</label><input id="pl-merc" class="input num" type="number" min="0" max="100" inputmode="numeric" value="${esc(pl.merc)}"></div>
-      <div class="field"><label for="pl-res">Reserva (%)</label><input id="pl-res" class="input num" type="number" min="0" max="100" inputmode="numeric" value="${esc(pl.reserva)}"></div></div>
-    <p class="small muted" style="margin:-6px 0 0"><b>Mercadoria</b>: de cada R$ 100 que você vende, quanto pagou nos produtos. Se paga R$ 50 numa peça que vende por R$ 100, coloque 50. <b>Reserva</b>: quanto guardar para atrasos e calotes (de 5 a 10).</p>
+  openSheet("Mudar a divisão", `
+    <p class="small muted" style="margin:0">De tudo que entra, quanto vai para cada parte. O lucro da empresa é o que sobra.</p>
+    <div class="grid2">
+      <div class="field"><label for="pl-sal">Seu salário (%)</label><input id="pl-sal" class="input num" type="number" min="1" max="100" inputmode="numeric" value="${esc(pl.sal)}"></div>
+      <div class="field"><label for="pl-merc">Mercadoria (%)</label><input id="pl-merc" class="input num" type="number" min="0" max="100" inputmode="numeric" value="${esc(pl.merc)}"></div>
+      <div class="field"><label for="pl-res">Reserva (%)</label><input id="pl-res" class="input num" type="number" min="0" max="100" inputmode="numeric" value="${esc(pl.reserva)}"></div>
+      <div class="field"><span class="lbl-txt">Lucro da empresa</span><div class="input num" id="pl-luc" style="display:flex;align-items:center;background:var(--bg)">${pl.lucro}%</div></div>
+    </div>
     <div class="err-msg" id="pl-err" hidden></div>
     <button type="submit" class="btn primary">Salvar</button>
   `, form => {
+    const g = id => parseInt(form.querySelector("#" + id).value, 10);
+    const luc = () => 100 - (g("pl-sal") || 0) - (g("pl-merc") || 0) - (g("pl-res") || 0);
+    form.addEventListener("input", () => form.querySelector("#pl-luc").textContent = luc() + "%");
     form.addEventListener("submit", e => {
       e.preventDefault();
-      const er = form.querySelector("#pl-err"), g = id => form.querySelector("#" + id).value.trim();
-      const sal = g("pl-sal") ? parseMoney(g("pl-sal")) : 0, merc = parseInt(g("pl-merc"), 10), res = parseInt(g("pl-res"), 10);
-      if (!(merc >= 0 && merc <= 100) || !(res >= 0 && res <= 100)) { er.textContent = "As porcentagens vão de 0 a 100."; er.hidden = false; return; }
-      if (merc + res > 100) { er.textContent = "Mercadoria e reserva juntas não podem passar de 100%."; er.hidden = false; return; }
-      if (sal < 0) { er.textContent = "Digite um salário válido."; er.hidden = false; return; }
+      const er = form.querySelector("#pl-err"), sal = g("pl-sal"), merc = g("pl-merc"), res = g("pl-res");
+      if (!(sal >= 1 && sal <= 100) || !(merc >= 0 && merc <= 100) || !(res >= 0 && res <= 100)) { er.textContent = "Coloque números de 0 a 100 (o salário a partir de 1)."; er.hidden = false; return; }
+      if (luc() < 0) { er.textContent = "Salário, mercadoria e reserva juntos não podem passar de 100%."; er.hidden = false; return; }
       closeSheet();
       const row = { id: S.user.id, salario: sal, merc, reserva: res, fichas_desde: planoSal().fichas_desde || null };
       enviar({ t: "plano", op: "up", id: row.id, row });
@@ -2441,9 +2460,9 @@ app.addEventListener("click", async e => {
     case "fin-novo": formFin(); break;
     case "fin-vista": S.finVista = b.dataset.v; render(); break;
     case "sal-plano": formPlano(); break;
-    case "sal-tirar": { const pl = planoSal(), m = contaMes(S.finMes || today().slice(0, 7), lancamentosFin(), pl);
-      const sug = Math.max(0, (pl.salario > 0 ? Math.min(pl.salario, m.aguenta) : 0) - m.retirado);
-      formFin(null, { categoria: "Meu salário", descricao: "Salário de " + mesLongo(today().slice(0, 7)).toLowerCase(), valor: sug || undefined }); break; }
+    case "sal-tirar": { const ini = semanaAtual(), w = contaPeriodo(ini, addDays(ini, 6), lancamentosFin(), planoSal());
+      formFin(null, { categoria: "Meu salário", descricao: `Salário da semana ${diaMes(ini)} a ${diaMes(addDays(ini, 6))}`, valor: Math.max(0, w.pode) || undefined }); break; }
+    case "sal-sem": S.salSemana = +b.dataset.d ? addDays(semanaAtual(), +b.dataset.d) : null; render(); break;
     case "sal-pessoal": formFin(null, { grupo: "pessoal", categoria: "", descricao: "" }); break;
     case "fin-grupo": S.finGrupo = b.dataset.g || ""; render(); break;
     case "cp-nova": formConta(); break;

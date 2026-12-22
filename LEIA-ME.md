@@ -95,13 +95,16 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 
 ## Meu salário (dentro do Financeiro, só a administração)
 
-1. No topo do Financeiro, toque em **Meu salário**.
-2. **Ajustar**: coloque o salário fixo do mês, quanto do que entra é para repor mercadoria (de cada R$ 100 vendidos, quanto custou o produto) e quanto guardar de reserva para atrasos.
-3. A tela mostra o que entrou no mês e para onde vai: mercadoria, contas da empresa (pagas e a pagar), reserva, o que você tirou e o que sobra. Em cima aparece **quanto ainda pode tirar**. Fica vermelho se você tirou mais do que a empresa aguentou.
-4. **Tirar salário** lança uma saída com a categoria "Meu salário", já com o valor que pode tirar. **Gasto pessoal** é para coisa sua paga com dinheiro da empresa: conta como parte do salário.
-5. Compras de mercadoria: use a categoria **Mercadoria** (ou Fornecedores). Entradas com a categoria "Saldo inicial" ou "Ajuste" não contam como recebido.
-6. As lojas que usam o sistema não veem nada disso.
-7. Na conta da administração, as entradas de janeiro a novembro de 2026 vieram do app antigo. Os recebimentos das fichas entram sozinhos só a partir de 01/12/2026 (coluna `fichas_desde` em `fin_plano`), para nada ser contado duas vezes. Entradas com a categoria "Empréstimo" não contam como dinheiro ganho no Meu salário.
+1. No topo do Financeiro, toque em **Meu salário**. A conta é feita **por semana** (de segunda a domingo). As setas trocam de semana.
+2. Tudo que entra na empresa é dividido assim (padrão): **30% seu salário, 50% mercadoria, 10% reserva, 10% lucro da empresa**. O lucro da empresa paga as contas da empresa (gasolina, luz) e o resto fica guardado.
+3. O cartão de cima diz **quanto tirar nesta semana**. Fica vermelho se você tirou mais do que os seus 30%.
+4. **Tirei meu salário** lança uma saída "Meu salário" já com o valor da semana. **Paguei conta pessoal** é para conta sua paga com dinheiro da empresa: conta como parte do salário. "Você tirou" = tudo que é Pessoal + o que foi lançado como Meu salário.
+5. **Mudar %** troca as porcentagens. O lucro é o que sobra (100 − salário − mercadoria − reserva).
+6. Embaixo tem a tabela das semanas do mês, com o total do mês.
+7. Como fica gravado: na tabela `fin_plano`, a coluna `salario` guarda a **porcentagem** do salário (antes era um valor fixo por mês; 0 = 30%). `merc` e `reserva` são as outras porcentagens.
+8. Entradas com a categoria "Saldo inicial", "Ajuste" ou "Empréstimo" não contam como dinheiro ganho.
+9. Na conta da administração, as entradas de janeiro a novembro de 2026 vieram do app antigo. Os recebimentos das fichas entram sozinhos só a partir de 01/12/2026 (coluna `fichas_desde` em `fin_plano`), para nada ser contado duas vezes.
+10. As lojas que usam o sistema não veem nada disso.
 
 ## Aviso no celular
 
