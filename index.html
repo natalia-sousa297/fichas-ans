@@ -65,6 +65,7 @@ main { max-width: 760px; margin: 0 auto; padding-top: 18px; padding-bottom: 12px
 
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
 .tabs-in { max-width: 760px; margin: 0 auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+@media (max-width: 400px) { .tabs-in .tab { font-size: 10.5px; letter-spacing: -.2px; } }
 .tab { background: none; border: 0; padding: 10px 4px 12px; display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .tab svg { width: 24px; height: 24px; }
 .tab[aria-current="page"] { color: var(--accent); }
@@ -125,6 +126,21 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .sal-box { display: grid; gap: 4px; border-left: 4px solid var(--accent); padding: 14px 16px; }
 .sal-box b { font-size: 26px; font-variant-numeric: tabular-nums; }
 .ct-hero { background: #183326; color: #fff; border-radius: 16px; padding: 16px; display: grid; gap: 4px; }
+.ct-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; margin: 0 -2px; }
+.ct-chips button { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 8px 14px; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer; }
+.ct-chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.ct-chips .add { border-style: dashed; background: none; color: var(--muted); }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.ct-figs .dot { margin-right: 6px; }
+.ct-grp { padding: 0; overflow: hidden; }
+.ct-gh { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; border-bottom: 1px solid var(--line); border-left: 6px solid var(--gc); }
+.ct-gh h2 { margin: 0; font-size: 19px; }
+.ct-tot { font-size: 19px; font-variant-numeric: tabular-nums; }
+.ct-gf { padding: 10px 14px; }
+.ct-fim { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #e0457b; color: #fff; vertical-align: 2px; margin-left: 4px; }
+.ct-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-cores button { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.ct-cores button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--surface); }
 .ct-hero h2 { color: #fff; font-size: 20px; margin: 0; }
 .ct-hero .ct-add { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
 .ct-lbl { font-size: 14px; color: rgba(255,255,255,.72); }
@@ -139,6 +155,7 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .ct-bar .t { height: 12px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; display: flex; } .ct-bar .t i { display: block; height: 100%; }
 .ct-bar .v { text-align: right; font-variant-numeric: tabular-nums; }
 .ct-list { padding: 0; overflow: hidden; }
+.ct-row:last-child { border-bottom: 0; }
 .ct-row { display: grid; grid-template-columns: 40px minmax(0,1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .ct-row .who { display: grid; } .ct-row .who span { font-size: 13px; color: var(--muted); }
 .ct-row .val { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -333,6 +350,10 @@ td.r, th.r { text-align: right; }
     <button class="tab" data-tab="financeiro" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6.5 16.5v-4M11 16.5V8M15.5 16.5v-6M20 16.5V5"/></svg>
       Financeiro
+    </button>
+    <button class="tab" data-tab="contas" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>
+      Contas
     </button>
     <button class="tab" data-tab="conta">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>
@@ -700,6 +721,7 @@ function render(bg) {
   atualizarMarca();
   const tp = tabsEl.querySelector('[data-tab="produtos"]'); if (tp) tp.hidden = ehFunc();
   const tf = tabsEl.querySelector('[data-tab="financeiro"]'); if (tf) tf.hidden = !ehAdmin();
+  const tc = tabsEl.querySelector('[data-tab="contas"]'); if (tc) tc.hidden = !ehAdmin();
   updateSync();
   if (S.mode === "auth") { if (!bg) app.innerHTML = viewAuth(); return; }
   if (S.mode === "recovery") { if (!bg) app.innerHTML = viewRecovery(); return; }
@@ -716,6 +738,7 @@ function render(bg) {
   else if (S.tab === "produtos" && !ehFunc()) { S.clienteId = null; app.innerHTML = viewProdutos(); }
   else if (S.tab === "conta") { S.clienteId = null; app.innerHTML = viewConta(); }
   else if (S.tab === "financeiro" && ehAdmin()) { S.clienteId = null; app.innerHTML = viewFinanceiro(); }
+  else if (S.tab === "contas" && ehAdmin()) { S.clienteId = null; app.innerHTML = viewContasPagarAba(); }
   else { S.clienteId = null; app.innerHTML = viewHoje(); }
 }
 
@@ -1126,8 +1149,7 @@ function viewFinanceiro() {
       <div class="ln tot"><span>= Saldo em caixa${mes === today().slice(0, 7) ? " hoje" : ` no fim de ${esc(mesLongo(mes).toLowerCase())}`}</span><b>${sinal(caixa)}</b></div>
       <p class="muted" style="margin:6px 0 0">O dinheiro de verdade está diferente? Lance a diferença como entrada ou saída com a categoria <b>Ajuste de saldo</b>.</p>
     </div>`}
-    ${viewCartoes(mes)}
-    ${viewContasPagar(mes)}
+    ${resumoContasFin()}
     <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada${planoSal().fichas_desde ? ` a partir de ${esc(fmtDate(planoSal().fichas_desde))}` : ""}</label>
     ${planoSal().fichas_desde && finComFichas() ? `<p class="small muted" style="margin:-8px 0 0">Antes dessa data, as entradas vieram do outro app.</p>` : ""}
     ${graficoFin(lg, mes)}
@@ -1285,55 +1307,270 @@ function cartaoDe(c) {
 }
 const nomeNoCartao = c => (c.descricao || "").replace(/^\s*cart[aã]o\s+[^\-–]+?\s*[-–]\s*/i, "") || c.descricao;
 const mesCurto = m => mesAbrev(m) + "/" + m.slice(2, 4);
-function viewCartoes(mes) {
-  const hoje = today(), ini = mes + "-01", fim = fimMes(mes), atual = mes === hoje.slice(0, 7);
-  const gf = S.finGrupo || "";
-  const grupos = new Map();
-  for (const c of S.cp) { const k = cartaoDe(c); if (!k || (gf && grupoDe(c) !== gf)) continue; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
-  if (!grupos.size) return "";
-  const CORES_CARTAO = ["#e0457b", "#d9a43a", "#3aa3c7", "#8a6fd6"];
-  return [...grupos.entries()].sort((a, b) => (/isaac/i.test(b[0]) ? 1 : 0) - (/isaac/i.test(a[0]) ? 1 : 0) || a[0].localeCompare(b[0])).map(([nome, L], gi) => {
-    const cor = CORES_CARTAO[gi % CORES_CARTAO.length];
-    const abertas = L.filter(c => !c.pago_em);
-    const doMes = L.filter(c => (c.vencimento >= ini && c.vencimento <= fim) || (atual && !c.pago_em && c.vencimento < ini))
-      .sort((a, b) => (a.pago_em ? 1 : 0) - (b.pago_em ? 1 : 0) || b.valor - a.valor);
-    const tot = doMes.reduce((s, c) => s + c.valor, 0), pago = doMes.filter(c => c.pago_em).reduce((s, c) => s + c.valor, 0);
-    const deve = abertas.reduce((s, c) => s + c.valor, 0);
-    const dias = L.map(c => +c.vencimento.slice(8)), dia = dias.sort((a, b) => dias.filter(x => x === b).length - dias.filter(x => x === a).length)[0];
-    const vencDia = `${mes}-${pad2(Math.min(dia, +fim.slice(8)))}`;
-    const status = !tot ? "" : pago >= tot ? `<span class="ct-st ok">Pago neste mês</span>` : vencDia < hoje ? `<span class="ct-st late">Venceu dia ${dia} · falta ${money(tot - pago)}</span>` : `<span class="ct-st">Vence dia ${dia}</span>`;
-    // próximos meses
-    const meses = Array.from({ length: 6 }, (_, i) => somaMes(mes, i));
-    const tm = meses.map(m => ({ m, v: L.filter(c => c.vencimento.slice(0, 7) === m).reduce((s, c) => s + c.valor, 0) }));
-    const mx = Math.max(1, ...tm.map(x => x.v));
-    const barras = tm.map(x => `<button class="ct-bar ${x.m === mes ? "sel" : ""}" data-action="fin-ir-mes" data-m="${x.m}"><span>${esc(mesCurto(x.m))}</span><span class="t"><i style="width:${x.v / mx * 100}%;background:${cor}"></i></span><span class="v">${x.v ? money(x.v) : "—"}</span></button>`).join("");
-    const item = c => {
-      const nm = nomeNoCartao(c), mesmo = abertas.filter(x => x.id !== c.id && nomeNoCartao(x) === nm && x.vencimento > c.vencimento);
-      const ult = mesmo.reduce((m, x) => x.vencimento > m ? x.vencimento : m, "");
-      const det = c.pago_em ? `paga em ${esc(fmtDate(c.pago_em))}` : c.vencimento < hoje && c.vencimento.slice(0, 7) !== mes ? `<span style="color:var(--danger);font-weight:700">atrasada desde ${esc(fmtDate(c.vencimento))}</span>`
-        : mesmo.length ? `faltam <b>${mesmo.length}</b> depois desta · termina em ${esc(mesCurto(ult.slice(0, 7)))}` : `<b>última parcela</b>`;
-      return `<div class="ct-row ${c.pago_em ? "pago" : ""}">
-        ${c.pago_em ? `<button class="ct-ck on" data-action="cp-desfazer" data-id="${esc(c.id)}" aria-label="Desfazer pagamento de ${esc(nm)}">✓</button>` : `<button class="ct-ck" data-action="cp-pagar" data-id="${esc(c.id)}" aria-label="Pagar ${esc(nm)}"></button>`}
-        <div class="who"><b>${esc(nm)}</b><span>${det}</span></div>
-        <div class="val">${money(c.valor)}</div>
-        <button class="btn ghost sm" data-action="cp-editar" data-id="${esc(c.id)}" aria-label="Editar ${esc(nm)}">${I.edit}</button></div>`;
+/* ---------- aba Contas (só a administração): contas a pagar em grupos, mês a mês ---------- */
+const CORES_G = ["#e0457b", "#d9a43a", "#2fae7f", "#3aa3c7", "#8a6fd6", "#ff7a45", "#2ec4b6", "#8a96a3"];
+const PARC_RX = /\s*\((\d+)\s*\/\s*(\d+)\)\s*$/;
+const nomeConta = c => nomeNoCartao(c).replace(PARC_RX, "") || c.descricao;
+const parcDe = c => { const m = (c.descricao || "").match(PARC_RX); return m ? { n: +m[1], t: +m[2] } : null; };
+// grupos salvos na configuração da loja + cartões achados nas contas (ex.: "Cartão Isaac")
+function gruposContas() {
+  const salvos = (S.config.grupos || []).map((g, i) => ({ cor: CORES_G[i % CORES_G.length], tipo: "pessoal", ...g }));
+  const out = [...salvos];
+  for (const c of S.cp) { const k = cartaoDe(c); if (k && !out.some(g => norm(g.nome) === norm(k))) out.push({ id: "auto:" + norm(k), nome: k, pessoa: "", dia: +c.vencimento.slice(8), cor: CORES_G[out.length % CORES_G.length], tipo: grupoDe(c), auto: true }); }
+  return out.sort((a, b) => (/isaac/i.test(b.nome) ? 1 : 0) - (/isaac/i.test(a.nome) ? 1 : 0));
+}
+function grupoDaConta(c, gs) {
+  const cat = norm(c.categoria || ""), k = norm(cartaoDe(c));
+  const g = gs.find(g => cat && norm(g.nome) === cat) || (k && gs.find(g => norm(g.nome) === k));
+  return g ? g.id : "sem";
+}
+const COR_SEM = "#8fa7b3";
+function itensContasMes(mes) {
+  const ini = mes + "-01", fim = fimMes(mes), atual = mes === today().slice(0, 7);
+  return S.cp.filter(c => (c.vencimento >= ini && c.vencimento <= fim) || (atual && !c.pago_em && c.vencimento < ini));
+}
+function detalheConta(c, mes, gid, gs) {
+  const hoje = today(), p = parcDe(c), nm = norm(nomeConta(c));
+  if (!c.pago_em && c.vencimento < hoje && c.vencimento.slice(0, 7) !== mes) return `<span style="color:var(--danger);font-weight:700">atrasada desde ${esc(fmtDate(c.vencimento))}</span>`;
+  if (c.mensal) return "Conta fixa, todo mês";
+  const irmas = S.cp.filter(x => x.id !== c.id && norm(nomeConta(x)) === nm && grupoDaConta(x, gs) === gid && x.vencimento.slice(0, 7) !== c.vencimento.slice(0, 7));
+  const depois = irmas.filter(x => x.vencimento > c.vencimento && !x.pago_em);
+  const ult = depois.reduce((m, x) => x.vencimento > m ? x.vencimento : m, c.vencimento);
+  if (p) return p.n >= p.t ? `Parcela <b>${p.n} de ${p.t}</b> · última` : `Parcela <b>${p.n} de ${p.t}</b> · faltam ${p.t - p.n} · termina em ${esc(mesCurto(somaMes(c.vencimento.slice(0, 7), p.t - p.n)))}`;
+  if (!irmas.length) return "Só neste mês";
+  return depois.length ? `faltam <b>${depois.length}</b> depois desta · termina em ${esc(mesCurto(ult.slice(0, 7)))}` : "<b>última parcela</b>";
+}
+function viewContasPagarAba() {
+  const hoje = today(), mes = S.ctMes || hoje.slice(0, 7), mesNomeL = mesLongo(mes).split(" ")[0].toLowerCase();
+  const gs = gruposContas(), gsAll = [...gs, { id: "sem", nome: "Outras contas", cor: COR_SEM }];
+  if (S.ctFiltro && S.ctFiltro !== "sem" && !gs.some(g => g.id === S.ctFiltro)) S.ctFiltro = "";
+  const filtro = S.ctFiltro || "", gDe = c => grupoDaConta(c, gs), gObj = id => gsAll.find(g => g.id === id);
+  const passa = c => !filtro || gDe(c) === filtro;
+  const its = itensContasMes(mes).filter(passa);
+  const tot = its.reduce((s, c) => s + c.valor, 0), pago = its.filter(c => c.pago_em).reduce((s, c) => s + c.valor, 0);
+  const gf = filtro && filtro !== "sem" ? gObj(filtro) : null;
+  const chips = `<nav class="ct-chips" aria-label="Grupos"><button data-action="ct-filtro" data-g="" aria-pressed="${!filtro}">Todas</button>${gsAll.map(g => `<button data-action="ct-filtro" data-g="${esc(g.id)}" aria-pressed="${filtro === g.id}"><i class="dot" style="background:${esc(g.cor)}"></i>${esc(g.nome)}</button>`).join("")}<button class="add" data-action="ct-grupo">+ Novo grupo</button></nav>`;
+  // topo escuro
+  const lbl = gf ? (gf.pessoa ? `A pagar para ${esc(gf.pessoa)}` : `Total de ${esc(gf.nome)}`) + (gf.dia ? ` em ${gf.dia} de ${esc(mesNomeL)}` : "") : filtro === "sem" ? "Outras contas neste mês" : `Total de ${esc(mesNomeL)}`;
+  let figs;
+  if (!filtro) figs = gsAll.map(g => { const v = its.filter(c => gDe(c) === g.id).reduce((s, c) => s + c.valor, 0); return v ? `<div><i class="dot" style="background:${esc(g.cor)}"></i>${esc(g.pessoa ? "Para " + g.pessoa : g.nome)}${g.dia ? ` · dia ${g.dia}` : ""}<b>${money(v)}</b></div>` : ""; }).join("");
+  else { const deve = S.cp.filter(c => !c.pago_em && passa(c)).reduce((s, c) => s + c.valor, 0); figs = `<div>${gf && gf.pessoa ? `Ainda deve para ${esc(gf.pessoa)} no total` : "Ainda falta no total"}<b>${money(deve)}</b></div><div>Contas neste mês<b>${its.length}</b></div>`; }
+  let status = "";
+  if (gf && gf.dia && tot) { const vd = `${mes}-${pad2(Math.min(gf.dia, +fimMes(mes).slice(8)))}`; status = pago >= tot ? `<span class="ct-st ok">Pago neste mês</span>` : vd < hoje ? `<span class="ct-st late">Venceu dia ${gf.dia} · falta ${money(tot - pago)}</span>` : `<span class="ct-st">Vence dia ${gf.dia}</span>`; }
+  // próximos meses
+  const iniM = mes < hoje.slice(0, 7) ? mes : hoje.slice(0, 7);
+  let ultM = hoje.slice(0, 7); for (const c of S.cp) if (!c.pago_em && passa(c) && c.vencimento.slice(0, 7) > ultM) ultM = c.vencimento.slice(0, 7);
+  const meses = []; for (let m = iniM; meses.length < 12 && (m <= ultM || meses.length < 6); m = somaMes(m, 1)) meses.push(m);
+  const gsBar = filtro ? [filtro] : gsAll.map(g => g.id);
+  const linhas = meses.map(m => { const L = S.cp.filter(c => c.vencimento.slice(0, 7) === m && passa(c)); const parts = gsBar.map(id => ({ id, v: L.filter(c => gDe(c) === id).reduce((s, c) => s + c.valor, 0) })); return { m, parts, s: parts.reduce((a, x) => a + x.v, 0) }; });
+  const mx = Math.max(1, ...linhas.map(x => x.s));
+  const barras = linhas.map(x => `<button class="ct-bar ${x.m === mes ? "sel" : ""}" data-action="ct-mes" data-m="${x.m}"><span>${esc(mesCurto(x.m))}</span><span class="t">${x.parts.map(p => p.v ? `<i style="width:${p.v / mx * 100}%;background:${esc(gObj(p.id).cor)}"></i>` : "").join("")}</span><span class="v">${x.s ? money(x.s) : "—"}</span></button>`).join("");
+  // lista por grupo
+  const porG = new Map(); for (const c of its) { const g = gDe(c); if (!porG.has(g)) porG.set(g, []); porG.get(g).push(c); }
+  const mostrar = gsAll.filter(g => porG.has(g.id) || (filtro === g.id && g.id !== "sem"));
+  const linha = (c, gid) => `<div class="ct-row ${c.pago_em ? "pago" : ""}">
+      ${c.pago_em ? `<button class="ct-ck on" data-action="cp-desfazer" data-id="${esc(c.id)}" aria-label="Desfazer pagamento de ${esc(nomeConta(c))}">✓</button>` : `<button class="ct-ck" data-action="cp-pagar" data-id="${esc(c.id)}" aria-label="Pagar ${esc(nomeConta(c))}"></button>`}
+      <div class="who"><b>${esc(nomeConta(c))}${(() => { const p = parcDe(c); return p && p.n >= p.t ? ' <span class="ct-fim">última</span>' : ""; })()}</b><span>${c.pago_em ? `paga em ${esc(fmtDate(c.pago_em))} · ` : ""}${detalheConta(c, mes, gid, gs)}${gid === "sem" ? ` · vence ${esc(fmtDate(c.vencimento))}${grupoDe(c) === "pessoal" ? " · pessoal" : ""}` : ""}</span></div>
+      <div class="val">${money(c.valor)}</div>
+      <button class="btn ghost sm" data-action="ct-editar" data-id="${esc(c.id)}" aria-label="Editar ${esc(nomeConta(c))}">${I.edit}</button></div>`;
+  const lista = mostrar.length ? mostrar.map(g => {
+    const L = (porG.get(g.id) || []).sort((a, b) => (a.pago_em ? 1 : 0) - (b.pago_em ? 1 : 0) || b.valor - a.valor);
+    const tt = L.reduce((s, c) => s + c.valor, 0), pp = L.filter(c => c.pago_em).reduce((s, c) => s + c.valor, 0), abertas = L.filter(c => !c.pago_em);
+    const sub = [g.pessoa ? "Pagar para " + esc(g.pessoa) : "", g.dia ? "vence dia " + g.dia : "", L.length ? (pp >= tt ? "tudo pago" : "falta " + money(tt - pp)) : ""].filter(Boolean).join(" · ");
+    return `<section class="card ct-grp" style="--gc:${esc(g.cor)}"><div class="ct-gh"><div class="grow"><h2>${esc(g.nome)}</h2>${sub ? `<div class="small muted">${sub}</div>` : ""}</div><b class="ct-tot">${money(tt)}</b>
+        ${g.id !== "sem" ? `<button class="btn ghost sm" data-action="ct-grupo" data-g="${esc(g.id)}" aria-label="Editar grupo ${esc(g.nome)}">${I.edit}</button>` : ""}</div>
+      ${L.length ? L.map(c => linha(c, g.id)).join("") : `<p class="small muted" style="margin:0;padding:14px">Nenhuma conta neste mês. Toque em "+ Nova conta".</p>`}
+      ${abertas.length > 1 ? `<div class="ct-gf"><button class="btn sun sm" data-action="ct-pagar-tudo" data-g="${esc(g.id)}">Marcar tudo pago · ${money(abertas.reduce((s, c) => s + c.valor, 0))}</button></div>` : ""}</section>`;
+  }).join("") : `<div class="card"><p class="muted" style="margin:0;text-align:center;padding:12px">Nenhuma conta ${filtro ? "neste grupo " : ""}em ${esc(mesLongo(mes).toLowerCase())}.</p></div>`;
+  const nPend = its.filter(c => !c.pago_em).length;
+  return `<div class="row"><h1 class="page-h grow" style="margin:0">Contas</h1><button class="btn primary" data-action="ct-nova">${I.plus} Nova conta</button></div>
+    <div class="row fin-nav">
+      <button class="btn sm" data-action="ct-mes" data-d="-1" aria-label="Mês anterior">‹</button>
+      <b>${esc(mesLongo(mes))}</b>
+      <button class="btn sm" data-action="ct-mes" data-d="1" aria-label="Mês seguinte">›</button>
+      ${mes !== hoje.slice(0, 7) ? `<button class="btn ghost sm" data-action="ct-mes" data-d="0">Este mês</button>` : ""}
+    </div>
+    ${chips}
+    <div class="ct-hero" style="--ct:${esc(gf ? gf.cor : "#ff5c93")}">
+      <span class="ct-lbl">${lbl}</span>
+      <b class="ct-big">${money(tot)}</b>
+      <span class="ct-lbl">${!tot ? "Nada para pagar neste mês" : pago >= tot ? "Tudo pago ✓" : `Falta pagar ${money(tot - pago)}${pago ? ` · já pago ${money(pago)}` : ""}`}</span>
+      ${figs ? `<div class="ct-figs">${figs}</div>` : ""}
+      ${status}
+      <div class="ct-bars"><span class="ct-lbl">Próximos meses</span>${barras}</div>
+    </div>
+    ${its.length ? `<p class="small muted" style="margin:0">${its.length} ${its.length > 1 ? "contas" : "conta"} em ${esc(mesNomeL)} · ${nPend} a pagar</p>` : ""}
+    ${lista}
+    <p class="small muted" style="margin:0">Toque na caixinha duas vezes para marcar como paga: a conta vira uma saída no Financeiro. Toque em ✎ para editar ou apagar uma conta ou um grupo.</p>`;
+}
+// nova conta: parcelada (uma linha por mês), só neste mês ou fixa todo mês
+function formContaNova() {
+  const gs = gruposContas(), mesBase = S.ctMes || today().slice(0, 7);
+  const g0 = S.ctFiltro && S.ctFiltro !== "sem" ? gs.find(g => g.id === S.ctFiltro) : S.ctFiltro === "sem" ? null : gs[0];
+  openSheet("Nova conta", `
+    <div class="field"><label for="cn-nome">Descrição</label><input id="cn-nome" class="input" placeholder="Ex.: Presente Mila, Celular" autocomplete="off" autofocus></div>
+    <div class="grid2">
+      <div class="field"><label for="cn-valor">Valor da parcela (R$)</label><input id="cn-valor" class="input num" inputmode="decimal" placeholder="0,00"></div>
+      <div class="field"><label for="cn-tipo">Tipo</label><select id="cn-tipo" class="input"><option value="parcelado">Parcelada</option><option value="avulso">Só neste mês</option><option value="fixo">Todo mês (fixa)</option></select></div>
+    </div>
+    <div class="field"><label for="cn-grupo">Grupo</label><select id="cn-grupo" class="input">${gs.map(g => `<option value="${esc(g.id)}" ${g0 && g0.id === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}<option value="sem" ${!g0 ? "selected" : ""}>Outras contas (sem grupo)</option></select></div>
+    <div id="cn-epbox">${segGrupo(S.finGrupo === "empresa" ? "empresa" : "pessoal")}</div>
+    <div class="grid2" id="cn-parc">
+      <div class="field"><label for="cn-p">Parcela deste mês</label><input id="cn-p" class="input num" type="number" min="1" inputmode="numeric" value="1"></div>
+      <div class="field"><label for="cn-t">Total de parcelas</label><input id="cn-t" class="input num" type="number" min="1" max="120" inputmode="numeric" value="1"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="cn-ref">Mês</label><input id="cn-ref" class="input" type="month" value="${mesBase}"></div>
+      <div class="field"><label for="cn-dia">Vence dia</label><input id="cn-dia" class="input num" type="number" min="1" max="31" inputmode="numeric" value="${(g0 && g0.dia) || 10}"></div>
+    </div>
+    <p class="small muted" id="cn-prev" style="margin:0"></p>
+    <div class="err-msg" id="cn-err" hidden></div>
+    <button type="submit" class="btn primary">Salvar</button>
+  `, form => {
+    let ep = S.finGrupo === "empresa" ? "empresa" : "pessoal";
+    const q = id => form.querySelector("#" + id);
+    const sync = () => {
+      const t = q("cn-tipo").value, g = gs.find(x => x.id === q("cn-grupo").value);
+      q("cn-parc").hidden = t !== "parcelado"; q("cn-epbox").hidden = !!g;
+      const p = +q("cn-p").value || 1, n = +q("cn-t").value || 1, r = q("cn-ref").value;
+      q("cn-prev").textContent = t === "parcelado" && r && n >= p ? (n > p ? `Vai criar ${n - p + 1} parcelas, até ${mesLongo(somaMes(r, n - p)).toLowerCase()}.` : "É a última parcela.") : t === "fixo" ? "Quando pagar, a do mês seguinte aparece sozinha." : "";
     };
-    const faltaMes = doMes.filter(c => !c.pago_em);
-    return `<section class="section ct">
-      <div class="ct-hero" style="--ct:${cor}">
-        <div class="row"><h2 class="grow">${esc(nome)}</h2><button class="btn sm ct-add" data-action="ct-nova" data-cat="${esc(nome)}">${I.plus} Conta</button></div>
-        <span class="ct-lbl">Total de ${esc(mesLongo(mes).split(" ")[0].toLowerCase())}${dia ? ` · vence dia ${dia}` : ""}</span>
-        <b class="ct-big">${money(tot)}</b>
-        <span class="ct-lbl">${!tot ? "Nada para pagar neste mês" : pago >= tot ? "Tudo pago ✓" : `Falta pagar ${money(tot - pago)}${pago ? ` · já pago ${money(pago)}` : ""}`}</span>
-        <div class="ct-figs"><div>Ainda deve no total<b>${money(deve)}</b></div><div>Contas neste mês<b>${doMes.length}</b></div></div>
-        ${status}
-        <div class="ct-bars"><span class="ct-lbl">Próximos meses</span>${barras}</div>
-      </div>
-      <div class="card ct-list">${doMes.length ? doMes.map(item).join("") : `<p class="small muted" style="margin:0;padding:14px">Nenhuma conta deste cartão em ${esc(mesLongo(mes).toLowerCase())}.</p>`}
-        ${faltaMes.length > 1 ? `<div style="padding:10px 14px"><button class="btn sun sm" data-action="ct-pagar-tudo" data-cat="${esc(nome)}" data-mes="${mes}">Pagar tudo deste mês · ${money(faltaMes.reduce((s, c) => s + c.valor, 0))}</button></div>` : ""}
-      </div>
-    </section>`;
-  }).join("");
+    form.querySelectorAll("[data-gp]").forEach(b => b.addEventListener("click", () => { ep = b.dataset.gp; form.querySelectorAll("[data-gp]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); }));
+    q("cn-grupo").addEventListener("change", () => { const g = gs.find(x => x.id === q("cn-grupo").value); if (g && g.dia) q("cn-dia").value = g.dia; sync(); });
+    form.addEventListener("input", sync); sync();
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const er = q("cn-err"), nome = q("cn-nome").value.trim(), v = parseMoney(q("cn-valor").value), tipo = q("cn-tipo").value, ref = q("cn-ref").value;
+      const dia = Math.max(1, Math.min(31, parseInt(q("cn-dia").value) || 10));
+      const p = tipo === "parcelado" ? Math.max(1, parseInt(q("cn-p").value) || 1) : 1, n = tipo === "parcelado" ? Math.max(1, parseInt(q("cn-t").value) || 1) : 1;
+      const fail = m => { er.textContent = m; er.hidden = false; };
+      if (!nome) return fail("Digite a descrição.");
+      if (v <= 0) return fail("Digite o valor da parcela.");
+      if (!ref) return fail("Escolha o mês.");
+      if (p > n) return fail("A parcela deste mês não pode ser maior que o total.");
+      if (n - p >= 120) return fail("No máximo 120 parcelas.");
+      const g = gs.find(x => x.id === q("cn-grupo").value);
+      const base = { grupo: g ? g.tipo : ep, valor: v, categoria: g ? g.nome : "", conta: "", pago_em: null, fin_id: null };
+      closeSheet();
+      for (let k = p; k <= n; k++) {
+        const m = somaMes(ref, k - p), venc = `${m}-${pad2(Math.min(dia, +fimMes(m).slice(8)))}`, id = uuid();
+        const row = { id, ...base, descricao: tipo === "parcelado" && n > 1 ? `${nome} (${k}/${n})` : nome, vencimento: venc, mensal: tipo === "fixo", dia: tipo === "fixo" ? dia : null };
+        enviar({ t: "cp", op: "up", id, row });
+      }
+      toast(tipo === "parcelado" && n > p ? `${n - p + 1} parcelas cadastradas` : "Conta cadastrada");
+    });
+  });
+}
+// editar uma conta (e, se quiser, as próximas parcelas dela)
+function formContaEditar(c) {
+  const gs = gruposContas(), gid = grupoDaConta(c, gs), nm = norm(nomeConta(c));
+  const proximas = S.cp.filter(x => x.id !== c.id && !x.pago_em && norm(nomeConta(x)) === nm && grupoDaConta(x, gs) === gid && x.vencimento > c.vencimento);
+  const p = parcDe(c);
+  openSheet("Editar conta", `
+    <div class="field"><label for="ce-nome">Descrição</label><input id="ce-nome" class="input" value="${esc(nomeConta(c))}" autocomplete="off"></div>
+    <div class="grid2">
+      <div class="field"><label for="ce-valor">Valor (R$)</label><input id="ce-valor" class="input num" inputmode="decimal" value="${esc(centsToInput(c.valor))}"></div>
+      <div class="field"><label for="ce-venc">Vencimento</label><input id="ce-venc" class="input" type="date" value="${esc(c.vencimento)}"></div>
+    </div>
+    <div class="field"><label for="ce-grupo">Grupo</label><select id="ce-grupo" class="input">${gs.map(g => `<option value="${esc(g.id)}" ${gid === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}<option value="sem" ${gid === "sem" ? "selected" : ""}>Outras contas (sem grupo)</option></select></div>
+    <label class="check"><input type="checkbox" id="ce-mensal" ${c.mensal ? "checked" : ""}> Repete todo mês</label>
+    ${proximas.length ? `<label class="check"><input type="checkbox" id="ce-prox" checked> Mudar também as próximas ${proximas.length} parcelas desta conta</label>` : ""}
+    ${c.pago_em ? `<p class="small muted" style="margin:0">Paga em ${esc(fmtDate(c.pago_em))}. Para desfazer, toque na caixinha marcada.</p>` : ""}
+    <a class="btn ghost sm" style="justify-self:start" href="${esc(linkAgenda(c))}" target="_blank" rel="noopener">${I.cal} Lembrete no Google Agenda</a>
+    <div class="err-msg" id="ce-err" hidden></div>
+    <button type="submit" class="btn primary">Salvar</button>
+    <div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="ce-del">${I.trash}<span>Apagar${proximas.length ? " esta e as próximas" : ""}</span></button></div>
+  `, form => {
+    const q = id => form.querySelector("#" + id);
+    const juntas = () => { const x = q("ce-prox"); return x && x.checked ? proximas : []; };
+    if (q("ce-prox")) q("ce-prox").addEventListener("change", () => q("ce-del").querySelector("span").textContent = q("ce-prox").checked ? "Apagar esta e as próximas" : "Apagar esta conta");
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const nome = q("ce-nome").value.trim(), v = parseMoney(q("ce-valor").value), venc = q("ce-venc").value, er = q("ce-err");
+      if (!nome || v <= 0 || !venc) { er.textContent = "Preencha descrição, valor e vencimento."; er.hidden = false; return; }
+      const g = gs.find(x => x.id === q("ce-grupo").value), mensal = q("ce-mensal").checked;
+      const ajusta = (x, principal) => {
+        const pp = parcDe(x), desc = nome + (pp ? ` (${pp.n}/${pp.t})` : "");
+        const row = { ...x, descricao: desc, valor: v, categoria: g ? g.nome : (grupoDaConta(x, gs) === "sem" ? x.categoria : ""), grupo: g ? g.tipo : grupoDe(x) };
+        if (principal) { row.vencimento = venc; row.mensal = mensal; row.dia = mensal ? +venc.slice(8) : null; }
+        enviar({ t: "cp", op: "up", id: x.id, row });
+      };
+      closeSheet(); ajusta(c, true); for (const x of juntas()) ajusta(x, false);
+      toast("Conta salva");
+    });
+    let armed = false;
+    q("ce-del").addEventListener("click", () => {
+      const b = q("ce-del");
+      if (!armed) { armed = true; b.classList.add("armed"); b.querySelector("span").textContent = "Toque de novo para apagar"; return; }
+      const L = [c, ...juntas()];
+      closeSheet(); for (const x of L) enviar({ t: "cp", op: "del", id: x.id });
+      toast(L.length > 1 ? `${L.length} parcelas apagadas` : "Conta apagada");
+    });
+  });
+}
+async function salvarGrupos(lista) {
+  const config = { ...(S.profile && S.profile.config || {}), ...S.config, grupos: lista };
+  const { error } = await S.sb.from("profiles").update({ config }).eq("id", S.user.id);
+  if (error) { toast(isNetErr(error) ? "Sem internet. Tente de novo quando conectar." : "Não foi possível salvar: " + error.message); return false; }
+  S.profile = { ...S.profile, config }; if (!S.profile.loja) S.loja = S.profile; S.config = { ...DEFAULT_CONFIG, ...config }; saveCache(); render();
+  return true;
+}
+function formGrupo(id) {
+  const gs = gruposContas(), g = gs.find(x => x.id === id);
+  let cor = g ? g.cor : CORES_G.find(c => !gs.some(x => x.cor === c)) || CORES_G[0], tipo = g ? g.tipo : "pessoal";
+  openSheet(g ? "Editar grupo" : "Novo grupo", `
+    <p class="small muted" style="margin:0">Um grupo junta contas que você paga juntas: um cartão, uma pessoa, a casa, a faculdade…</p>
+    <div class="field"><label for="gr-nome">Nome do grupo</label><input id="gr-nome" class="input" value="${esc(g ? g.nome : "")}" placeholder="Ex.: Cartão da Ana, Casa" autocomplete="off" autofocus></div>
+    <div class="grid2">
+      <div class="field"><label for="gr-pessoa">A quem pagar (se quiser)</label><input id="gr-pessoa" class="input" value="${esc(g ? g.pessoa || "" : "")}" placeholder="Ex.: Isaac" autocomplete="off"></div>
+      <div class="field"><label for="gr-dia">Vence dia</label><input id="gr-dia" class="input num" type="number" min="1" max="31" inputmode="numeric" value="${esc(g && g.dia ? g.dia : "")}"></div>
+    </div>
+    ${segGrupo(tipo)}
+    <div class="field"><span class="lbl-txt">Cor do grupo</span><div class="ct-cores">${CORES_G.map(c => `<button type="button" data-cor="${c}" style="background:${c}" aria-pressed="${c === cor}" aria-label="Cor"></button>`).join("")}</div></div>
+    <div class="err-msg" id="gr-err" hidden></div>
+    <button type="submit" class="btn primary">Salvar</button>
+    ${g && !g.auto ? `<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="btn danger sm" id="gr-del">${I.trash}<span>Apagar grupo</span></button></div>` : ""}
+  `, form => {
+    const q = id => form.querySelector("#" + id);
+    form.querySelectorAll("[data-cor]").forEach(b => b.addEventListener("click", () => { cor = b.dataset.cor; form.querySelectorAll("[data-cor]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); }));
+    form.querySelectorAll("[data-gp]").forEach(b => b.addEventListener("click", () => { tipo = b.dataset.gp; form.querySelectorAll("[data-gp]").forEach(o => o.setAttribute("aria-pressed", String(o === b))); }));
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const nome = q("gr-nome").value.trim(), er = q("gr-err");
+      if (!nome) { er.textContent = "Digite o nome do grupo."; er.hidden = false; return; }
+      if (gs.some(x => x.id !== id && norm(x.nome) === norm(nome))) { er.textContent = "Já existe um grupo com esse nome."; er.hidden = false; return; }
+      const novo = { id: g && !g.auto ? g.id : "g" + rid(), nome, pessoa: q("gr-pessoa").value.trim(), dia: parseInt(q("gr-dia").value) || null, cor, tipo };
+      const contas = g ? S.cp.filter(c => grupoDaConta(c, gs) === g.id) : [];
+      const lista = [...(S.config.grupos || []).filter(x => x.id !== novo.id), novo];
+      closeSheet();
+      if (!(await salvarGrupos(lista))) return;
+      // contas do grupo acompanham o nome e o tipo (empresa ou pessoal)
+      for (const c of contas) if (c.categoria !== nome || grupoDe(c) !== tipo) enviar({ t: "cp", op: "up", id: c.id, row: { ...c, categoria: nome, grupo: tipo } });
+      S.ctFiltro = novo.id; render();
+      toast(g ? "Grupo salvo" : `Grupo "${nome}" criado`);
+    });
+    const del = q("gr-del");
+    if (del) { let armed = false; del.addEventListener("click", async () => {
+      const contas = S.cp.filter(c => grupoDaConta(c, gs) === g.id);
+      if (!armed) { armed = true; del.classList.add("armed"); del.querySelector("span").textContent = contas.length ? `Apagar mesmo? (${contas.length} contas vão para Outras)` : "Toque de novo para apagar"; return; }
+      closeSheet();
+      if (!(await salvarGrupos((S.config.grupos || []).filter(x => x.id !== g.id)))) return;
+      for (const c of contas) if (!cartaoDe({ ...c, categoria: "" })) enviar({ t: "cp", op: "up", id: c.id, row: { ...c, categoria: "" } });
+      S.ctFiltro = ""; render(); toast("Grupo apagado");
+    }); }
+  });
+}
+function resumoContasFin() {
+  const hoje = today(), gf = S.finGrupo || "", L = S.cp.filter(c => !c.pago_em && (!gf || grupoDe(c) === gf));
+  const venc = L.filter(c => c.vencimento < hoje), prox = L.filter(c => c.vencimento >= hoje && c.vencimento <= addDays(hoje, 7));
+  const soma = a => a.reduce((s, c) => s + c.valor, 0);
+  return `<button class="card receb-btn" data-action="ir-contas">
+      <span class="ic">${I.cal}</span>
+      <span class="grow"><span class="eyebrow">Contas a pagar${gf === "pessoal" ? " (pessoal)" : gf === "empresa" ? " (empresa)" : ""}</span>
+        <b style="${venc.length ? "color:var(--danger)" : ""}">${venc.length ? `${venc.length} ${venc.length === 1 ? "vencida" : "vencidas"} · ${money(soma(venc))}` : prox.length ? `${money(soma(prox))} nesta semana` : "Nada vencendo"}</b>
+        <small>${venc.length && prox.length ? `+ ${money(soma(prox))} vencendo nos próximos 7 dias` : `${L.length} ${L.length === 1 ? "conta" : "contas"} em aberto`}</small></span>
+      <span class="small" style="font-weight:700;color:var(--accent)">Ver contas ›</span>
+    </button>`;
 }
 function viewContasPagar(mes) {
   const hoje = today(), lim = addDays(hoje, 30);
@@ -2559,16 +2796,19 @@ app.addEventListener("click", async e => {
     }
     case "cp-desfazer": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) desfazerPagamento(x); break; }
     case "cp-todas": S.cpTodas = !S.cpTodas; render(); break;
-    case "ct-nova": formConta(null, { categoria: b.dataset.cat, grupo: /isaac/i.test(b.dataset.cat) ? "pessoal" : (S.cp.find(c => cartaoDe(c) === b.dataset.cat) ? grupoDe(S.cp.find(c => cartaoDe(c) === b.dataset.cat)) : "pessoal") }); break;
+    case "ct-nova": formContaNova(); break;
+    case "ct-editar": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) formContaEditar(x); break; }
+    case "ct-grupo": formGrupo(b.dataset.g); break;
+    case "ct-filtro": S.ctFiltro = b.dataset.g || ""; render(); break;
+    case "ct-mes": S.ctMes = b.dataset.m || (+b.dataset.d ? somaMes(S.ctMes || today().slice(0, 7), +b.dataset.d) : null); render(); break;
+    case "ir-contas": setTab("contas"); break;
     case "ct-pagar-tudo": {
-      const ini = b.dataset.mes + "-01", fim = fimMes(b.dataset.mes), atual = b.dataset.mes === today().slice(0, 7);
-      const L = S.cp.filter(c => !c.pago_em && cartaoDe(c) === b.dataset.cat && ((c.vencimento >= ini && c.vencimento <= fim) || (atual && c.vencimento < ini)));
+      const gs = gruposContas(), L = itensContasMes(S.ctMes || today().slice(0, 7)).filter(c => !c.pago_em && grupoDaConta(c, gs) === b.dataset.g);
       const tot = L.reduce((s, c) => s + c.valor, 0);
-      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmar " + money(tot); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "Pagar tudo deste mês · " + money(tot); } }, 4000); return; }
+      if (!b.classList.contains("armed")) { const orig = b.textContent; b.classList.add("armed"); b.textContent = "Confirmar " + money(tot); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = orig; } }, 4000); return; }
       for (const c of L) pagarConta(S.cp.find(x => x.id === c.id));
-      toast(`${b.dataset.cat}: ${L.length} contas pagas · ${money(tot)}`); break;
+      toast(`${L.length} contas pagas · ${money(tot)}`); break;
     }
-    case "fin-ir-mes": S.finMes = b.dataset.m; render(); break;
     case "aviso-ligar": b.disabled = true; await ligarAviso(+((document.getElementById("aviso-hora") || {}).value || 7)); break;
     case "aviso-desligar": b.disabled = true; await desligarAviso(); break;
     case "aviso-teste": testarAviso(); break;

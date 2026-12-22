@@ -86,10 +86,14 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. **Desfazer** (em "Pagas") volta a conta para a lista e apaga a saída e a conta do mês seguinte criada no pagamento.
 5. **Agenda**: abre o Google Agenda com o lembrete já preenchido (mensal, se a conta repete). É só tocar em Salvar lá.
 
-## Cartões (dentro do Financeiro)
-- As contas a pagar de um cartão (ex.: **Cartão Isaac**) aparecem juntas num quadro escuro, acima das Contas a pagar: total do mês, quanto falta pagar, quanto ainda deve no total e os próximos meses (toque num mês para ir até ele).
-- Cada conta mostra quantas parcelas faltam e quando termina. A caixinha marca como paga (toque duas vezes para confirmar) e vira uma saída Pessoal com a categoria do cartão. **Pagar tudo deste mês** paga todas de uma vez.
-- Uma conta entra no quadro quando a categoria é "Cartão Nome" ou quando o nome começa com "Cartão Nome -". O botão **+ Conta** do quadro já preenche isso.
+## Contas (aba só da administração)
+- A aba **Contas** mostra as contas a pagar mês a mês, em **grupos** (ex.: Cartão Isaac, Casa). As setas trocam de mês; as bolinhas em cima filtram por grupo.
+- O quadro escuro mostra o total do mês, quanto falta pagar, quanto vai para cada grupo e os próximos meses (toque num mês para ir até ele).
+- **+ Novo grupo**: nome, a quem pagar, dia do vencimento, Empresa ou Pessoal e a cor. Os grupos ficam guardados em `profiles.config.grupos` (lista com id, nome, pessoa, dia, cor, tipo).
+- Uma conta é do grupo quando a categoria tem o nome do grupo. Contas com categoria "Cartão Nome" ou nome começando com "Cartão Nome -" formam um grupo sozinhas, mesmo sem cadastrar.
+- **Nova conta**: parcelada (cria uma conta por mês, com "(3/6)" no fim do nome), só neste mês, ou fixa todo mês.
+- A caixinha marca como paga (toque duas vezes) e vira uma saída no Financeiro. **Marcar tudo pago** paga o grupo todo do mês. O ✎ edita ou apaga a conta (e, se quiser, as próximas parcelas dela).
+- No Financeiro ficou só um resumo das contas (vencidas e da semana), que abre a aba Contas.
 
 ## Empresa e Pessoal (dentro do Financeiro)
 
