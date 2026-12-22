@@ -86,6 +86,11 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 4. **Desfazer** (em "Pagas") volta a conta para a lista e apaga a saída e a conta do mês seguinte criada no pagamento.
 5. **Agenda**: abre o Google Agenda com o lembrete já preenchido (mensal, se a conta repete). É só tocar em Salvar lá.
 
+## Cartões (dentro do Financeiro)
+- As contas a pagar de um cartão (ex.: **Cartão Isaac**) aparecem juntas num quadro escuro, acima das Contas a pagar: total do mês, quanto falta pagar, quanto ainda deve no total e os próximos meses (toque num mês para ir até ele).
+- Cada conta mostra quantas parcelas faltam e quando termina. A caixinha marca como paga (toque duas vezes para confirmar) e vira uma saída Pessoal com a categoria do cartão. **Pagar tudo deste mês** paga todas de uma vez.
+- Uma conta entra no quadro quando a categoria é "Cartão Nome" ou quando o nome começa com "Cartão Nome -". O botão **+ Conta** do quadro já preenche isso.
+
 ## Empresa e Pessoal (dentro do Financeiro)
 
 1. Todo lançamento e toda conta a pagar é da **Empresa** ou **Pessoal**. Escolha no topo do formulário.

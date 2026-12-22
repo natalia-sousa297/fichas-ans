@@ -124,6 +124,28 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 .fin-tip b { display: block; font-size: 13px; }
 .sal-box { display: grid; gap: 4px; border-left: 4px solid var(--accent); padding: 14px 16px; }
 .sal-box b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.ct-hero { background: #183326; color: #fff; border-radius: 16px; padding: 16px; display: grid; gap: 4px; }
+.ct-hero h2 { color: #fff; font-size: 20px; margin: 0; }
+.ct-hero .ct-add { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+.ct-lbl { font-size: 14px; color: rgba(255,255,255,.72); }
+.ct-big { font-size: 40px; line-height: 1.1; color: var(--ct); font-variant-numeric: tabular-nums; }
+.ct-figs { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 8px; font-size: 13px; color: rgba(255,255,255,.72); }
+.ct-figs b { display: block; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
+.ct-st { justify-self: start; margin-top: 8px; font-size: 13px; padding: 3px 12px; border-radius: 99px; background: rgba(255,255,255,.12); }
+.ct-st.ok { background: rgba(95,224,168,.2); color: #a6f5d1; } .ct-st.late { background: rgba(255,46,126,.25); color: #ffc2d8; }
+.ct-bars { display: grid; gap: 2px; margin-top: 12px; }
+.ct-bar { display: grid; grid-template-columns: 54px minmax(0,1fr) 92px; gap: 8px; align-items: center; background: none; border: 0; color: #fff; padding: 4px 6px; border-radius: 8px; font-size: 13px; cursor: pointer; text-align: left; }
+.ct-bar.sel, .ct-bar:hover { background: rgba(255,255,255,.1); }
+.ct-bar .t { height: 12px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; display: flex; } .ct-bar .t i { display: block; height: 100%; }
+.ct-bar .v { text-align: right; font-variant-numeric: tabular-nums; }
+.ct-list { padding: 0; overflow: hidden; }
+.ct-row { display: grid; grid-template-columns: 40px minmax(0,1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ct-row .who { display: grid; } .ct-row .who span { font-size: 13px; color: var(--muted); }
+.ct-row .val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-row.pago .who b, .ct-row.pago .val { text-decoration: line-through; opacity: .55; }
+.ct-ck { width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--line); background: var(--surface); cursor: pointer; padding: 0; font-weight: 800; color: #fff; }
+.ct-ck.on { background: var(--accent); border-color: var(--accent); }
+.ct-ck.armed { background: var(--sun); border-color: var(--sun); width: auto; padding: 0 8px; color: var(--ink); font-size: 12px; }
 .potes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pote { background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 3px; align-content: start; }
 .pote b { font-size: 21px; font-variant-numeric: tabular-nums; }
@@ -1104,6 +1126,7 @@ function viewFinanceiro() {
       <div class="ln tot"><span>= Saldo em caixa${mes === today().slice(0, 7) ? " hoje" : ` no fim de ${esc(mesLongo(mes).toLowerCase())}`}</span><b>${sinal(caixa)}</b></div>
       <p class="muted" style="margin:6px 0 0">O dinheiro de verdade está diferente? Lance a diferença como entrada ou saída com a categoria <b>Ajuste de saldo</b>.</p>
     </div>`}
+    ${viewCartoes(mes)}
     ${viewContasPagar(mes)}
     <label class="check small"><input type="checkbox" id="fin-fichas" ${finComFichas() ? "checked" : ""}> Contar os recebimentos das fichas como entrada${planoSal().fichas_desde ? ` a partir de ${esc(fmtDate(planoSal().fichas_desde))}` : ""}</label>
     ${planoSal().fichas_desde && finComFichas() ? `<p class="small muted" style="margin:-8px 0 0">Antes dessa data, as entradas vieram do outro app.</p>` : ""}
@@ -1252,9 +1275,70 @@ function linkAgenda(c) {
   if (c.mensal) p.set("recur", "RRULE:FREQ=MONTHLY");
   return "https://calendar.google.com/calendar/render?" + p.toString();
 }
+/* cartões: as contas de um cartão (ex.: Cartão Isaac) ficam juntas, com o total do mês */
+const tituloCartao = n => "Cartão " + n.trim().replace(/\s+/g, " ").replace(/(^|\s)\S/g, x => x.toUpperCase());
+function cartaoDe(c) {
+  const mc = (c.categoria || "").match(/^\s*cart[aã]o\s+(.+)$/i);
+  if (mc) return tituloCartao(mc[1]);
+  const md = (c.descricao || "").match(/^\s*cart[aã]o\s+([^\-–]+?)\s*[-–]/i);
+  return md ? tituloCartao(md[1]) : "";
+}
+const nomeNoCartao = c => (c.descricao || "").replace(/^\s*cart[aã]o\s+[^\-–]+?\s*[-–]\s*/i, "") || c.descricao;
+const mesCurto = m => mesAbrev(m) + "/" + m.slice(2, 4);
+function viewCartoes(mes) {
+  const hoje = today(), ini = mes + "-01", fim = fimMes(mes), atual = mes === hoje.slice(0, 7);
+  const gf = S.finGrupo || "";
+  const grupos = new Map();
+  for (const c of S.cp) { const k = cartaoDe(c); if (!k || (gf && grupoDe(c) !== gf)) continue; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
+  if (!grupos.size) return "";
+  const CORES_CARTAO = ["#e0457b", "#d9a43a", "#3aa3c7", "#8a6fd6"];
+  return [...grupos.entries()].sort((a, b) => (/isaac/i.test(b[0]) ? 1 : 0) - (/isaac/i.test(a[0]) ? 1 : 0) || a[0].localeCompare(b[0])).map(([nome, L], gi) => {
+    const cor = CORES_CARTAO[gi % CORES_CARTAO.length];
+    const abertas = L.filter(c => !c.pago_em);
+    const doMes = L.filter(c => (c.vencimento >= ini && c.vencimento <= fim) || (atual && !c.pago_em && c.vencimento < ini))
+      .sort((a, b) => (a.pago_em ? 1 : 0) - (b.pago_em ? 1 : 0) || b.valor - a.valor);
+    const tot = doMes.reduce((s, c) => s + c.valor, 0), pago = doMes.filter(c => c.pago_em).reduce((s, c) => s + c.valor, 0);
+    const deve = abertas.reduce((s, c) => s + c.valor, 0);
+    const dias = L.map(c => +c.vencimento.slice(8)), dia = dias.sort((a, b) => dias.filter(x => x === b).length - dias.filter(x => x === a).length)[0];
+    const vencDia = `${mes}-${pad2(Math.min(dia, +fim.slice(8)))}`;
+    const status = !tot ? "" : pago >= tot ? `<span class="ct-st ok">Pago neste mês</span>` : vencDia < hoje ? `<span class="ct-st late">Venceu dia ${dia} · falta ${money(tot - pago)}</span>` : `<span class="ct-st">Vence dia ${dia}</span>`;
+    // próximos meses
+    const meses = Array.from({ length: 6 }, (_, i) => somaMes(mes, i));
+    const tm = meses.map(m => ({ m, v: L.filter(c => c.vencimento.slice(0, 7) === m).reduce((s, c) => s + c.valor, 0) }));
+    const mx = Math.max(1, ...tm.map(x => x.v));
+    const barras = tm.map(x => `<button class="ct-bar ${x.m === mes ? "sel" : ""}" data-action="fin-ir-mes" data-m="${x.m}"><span>${esc(mesCurto(x.m))}</span><span class="t"><i style="width:${x.v / mx * 100}%;background:${cor}"></i></span><span class="v">${x.v ? money(x.v) : "—"}</span></button>`).join("");
+    const item = c => {
+      const nm = nomeNoCartao(c), mesmo = abertas.filter(x => x.id !== c.id && nomeNoCartao(x) === nm && x.vencimento > c.vencimento);
+      const ult = mesmo.reduce((m, x) => x.vencimento > m ? x.vencimento : m, "");
+      const det = c.pago_em ? `paga em ${esc(fmtDate(c.pago_em))}` : c.vencimento < hoje && c.vencimento.slice(0, 7) !== mes ? `<span style="color:var(--danger);font-weight:700">atrasada desde ${esc(fmtDate(c.vencimento))}</span>`
+        : mesmo.length ? `faltam <b>${mesmo.length}</b> depois desta · termina em ${esc(mesCurto(ult.slice(0, 7)))}` : `<b>última parcela</b>`;
+      return `<div class="ct-row ${c.pago_em ? "pago" : ""}">
+        ${c.pago_em ? `<button class="ct-ck on" data-action="cp-desfazer" data-id="${esc(c.id)}" aria-label="Desfazer pagamento de ${esc(nm)}">✓</button>` : `<button class="ct-ck" data-action="cp-pagar" data-id="${esc(c.id)}" aria-label="Pagar ${esc(nm)}"></button>`}
+        <div class="who"><b>${esc(nm)}</b><span>${det}</span></div>
+        <div class="val">${money(c.valor)}</div>
+        <button class="btn ghost sm" data-action="cp-editar" data-id="${esc(c.id)}" aria-label="Editar ${esc(nm)}">${I.edit}</button></div>`;
+    };
+    const faltaMes = doMes.filter(c => !c.pago_em);
+    return `<section class="section ct">
+      <div class="ct-hero" style="--ct:${cor}">
+        <div class="row"><h2 class="grow">${esc(nome)}</h2><button class="btn sm ct-add" data-action="ct-nova" data-cat="${esc(nome)}">${I.plus} Conta</button></div>
+        <span class="ct-lbl">Total de ${esc(mesLongo(mes).split(" ")[0].toLowerCase())}${dia ? ` · vence dia ${dia}` : ""}</span>
+        <b class="ct-big">${money(tot)}</b>
+        <span class="ct-lbl">${!tot ? "Nada para pagar neste mês" : pago >= tot ? "Tudo pago ✓" : `Falta pagar ${money(tot - pago)}${pago ? ` · já pago ${money(pago)}` : ""}`}</span>
+        <div class="ct-figs"><div>Ainda deve no total<b>${money(deve)}</b></div><div>Contas neste mês<b>${doMes.length}</b></div></div>
+        ${status}
+        <div class="ct-bars"><span class="ct-lbl">Próximos meses</span>${barras}</div>
+      </div>
+      <div class="card ct-list">${doMes.length ? doMes.map(item).join("") : `<p class="small muted" style="margin:0;padding:14px">Nenhuma conta deste cartão em ${esc(mesLongo(mes).toLowerCase())}.</p>`}
+        ${faltaMes.length > 1 ? `<div style="padding:10px 14px"><button class="btn sun sm" data-action="ct-pagar-tudo" data-cat="${esc(nome)}" data-mes="${mes}">Pagar tudo deste mês · ${money(faltaMes.reduce((s, c) => s + c.valor, 0))}</button></div>` : ""}
+      </div>
+    </section>`;
+  }).join("");
+}
 function viewContasPagar(mes) {
   const hoje = today(), lim = addDays(hoje, 30);
-  const gf = S.finGrupo || "", cpG = gf ? S.cp.filter(c => grupoDe(c) === gf) : S.cp;
+  const gf = S.finGrupo || "", cpG = (gf ? S.cp.filter(c => grupoDe(c) === gf) : S.cp).filter(c => !cartaoDe(c));
+  const temCartao = S.cp.some(c => cartaoDe(c) && !c.pago_em);
   const abertas = cpG.filter(c => !c.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const vis = S.cpTodas ? abertas : abertas.filter(c => c.vencimento <= lim);
   const vencidas = abertas.filter(c => c.vencimento < hoje).length;
@@ -1277,15 +1361,16 @@ function viewContasPagar(mes) {
     <div class="section-h"><h2>Contas a pagar${gf === "pessoal" ? " (pessoal)" : gf === "empresa" ? " (empresa)" : ""}</h2><span class="count ${vencidas ? "hot" : ""}">${abertas.length}</span><span class="grow"></span><button class="btn sm" data-action="cp-nova">${I.plus} Nova conta</button></div>
     ${vis.length ? `<div class="list">${vis.map(item).join("")}</div>
       <p class="small muted" style="margin:0">${S.cpTodas ? "Todas as contas em aberto" : "Vencidas e próximos 30 dias"}: <b>${money(totVis)}</b>${vencidas ? ` · <span style="color:var(--danger);font-weight:700">${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}</span>` : ""}</p>`
-      : `<p class="small muted" style="margin:0">${abertas.length ? "Nenhuma conta vence nos próximos 30 dias." : "Nenhuma conta a pagar cadastrada. Cadastre luz, aluguel, parcelas e o que mais vencer: ao tocar em Pagar, a conta vira uma saída no financeiro."}</p>`}
+      : `<p class="small muted" style="margin:0">${abertas.length ? "Nenhuma conta vence nos próximos 30 dias." : temCartao ? "Nenhuma outra conta a pagar." : "Nenhuma conta a pagar cadastrada. Cadastre luz, aluguel, parcelas e o que mais vencer: ao tocar em Pagar, a conta vira uma saída no financeiro."}</p>`}
+    ${temCartao ? `<p class="small muted" style="margin:0">As contas dos cartões ficam no quadro de cada cartão, acima.</p>` : ""}
     ${abertas.length > vis.length || S.cpTodas ? `<div><button class="btn ghost sm" data-action="cp-todas">${S.cpTodas ? "Mostrar só os próximos 30 dias" : `Ver todas (${abertas.length})`}</button></div>` : ""}
     ${pagasMes.length ? `<details><summary class="small muted" style="cursor:pointer">Pagas em ${esc(mesLongo(mes).toLowerCase())} (${pagasMes.length})</summary>
       <div class="list" style="margin-top:8px">${pagasMes.map(c => `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto auto"><div class="who"><b>${esc(c.descricao)}</b><span>${pillPessoal(c)}paga em ${esc(fmtDate(c.pago_em))}</span></div><div class="val">${money(c.valor)}</div><button class="btn ghost sm" data-action="cp-desfazer" data-id="${esc(c.id)}">Desfazer</button></div>`).join("")}</div>
     </details>` : ""}
   </section>`;
 }
-function formConta(c) {
-  const editando = !!c; c = c || { descricao: "", vencimento: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "", mensal: false, grupo: S.finGrupo === "pessoal" ? "pessoal" : "empresa" };
+function formConta(c, inicial) {
+  const editando = !!c; c = c || { ...{ descricao: "", vencimento: today(), categoria: "", conta: ls.get("fichas:fin-conta") || "", mensal: false, grupo: S.finGrupo === "pessoal" ? "pessoal" : "empresa" }, ...inicial };
   let grupo = grupoDe(c);
   const opts = arr => [...new Set(arr.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("");
   openSheet(editando ? "Editar conta" : "Nova conta a pagar", `
@@ -1329,7 +1414,7 @@ function formConta(c) {
 // pagar: vira uma saída no financeiro; conta mensal já ganha a do mês seguinte
 function pagarConta(c) {
   const hoje = today(), finId = uuid();
-  enviar({ t: "fin", op: "up", id: finId, row: { id: finId, tipo: "saida", grupo: grupoDe(c), valor: c.valor, data: hoje, categoria: c.categoria || "Contas", conta: c.conta || "", descricao: c.descricao } });
+  enviar({ t: "fin", op: "up", id: finId, row: { id: finId, tipo: "saida", grupo: grupoDe(c), valor: c.valor, data: hoje, categoria: c.categoria || cartaoDe(c) || "Contas", conta: c.conta || "", descricao: c.descricao } });
   enviar({ t: "cp", op: "up", id: c.id, row: { ...c, pago_em: hoje, fin_id: finId } });
   if (c.mensal) {
     const dia = c.dia || +c.vencimento.slice(8), prox = noDiaDoMes(c.vencimento, 1, dia);
@@ -2469,11 +2554,21 @@ app.addEventListener("click", async e => {
     case "cp-editar": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) formConta(x); break; }
     case "cp-pagar": {
       const x = S.cp.find(f => f.id === b.dataset.id); if (!x) break;
-      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmar " + money(x.valor); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "Pagar"; } }, 4000); return; }
+      if (!b.classList.contains("armed")) { const orig = b.textContent; b.classList.add("armed"); b.textContent = "Confirmar " + money(x.valor); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = orig; } }, 4000); return; }
       pagarConta(x); break;
     }
     case "cp-desfazer": { const x = S.cp.find(f => f.id === b.dataset.id); if (x) desfazerPagamento(x); break; }
     case "cp-todas": S.cpTodas = !S.cpTodas; render(); break;
+    case "ct-nova": formConta(null, { categoria: b.dataset.cat, grupo: /isaac/i.test(b.dataset.cat) ? "pessoal" : (S.cp.find(c => cartaoDe(c) === b.dataset.cat) ? grupoDe(S.cp.find(c => cartaoDe(c) === b.dataset.cat)) : "pessoal") }); break;
+    case "ct-pagar-tudo": {
+      const ini = b.dataset.mes + "-01", fim = fimMes(b.dataset.mes), atual = b.dataset.mes === today().slice(0, 7);
+      const L = S.cp.filter(c => !c.pago_em && cartaoDe(c) === b.dataset.cat && ((c.vencimento >= ini && c.vencimento <= fim) || (atual && c.vencimento < ini)));
+      const tot = L.reduce((s, c) => s + c.valor, 0);
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmar " + money(tot); setTimeout(() => { if (b.isConnected) { b.classList.remove("armed"); b.textContent = "Pagar tudo deste mês · " + money(tot); } }, 4000); return; }
+      for (const c of L) pagarConta(S.cp.find(x => x.id === c.id));
+      toast(`${b.dataset.cat}: ${L.length} contas pagas · ${money(tot)}`); break;
+    }
+    case "fin-ir-mes": S.finMes = b.dataset.m; render(); break;
     case "aviso-ligar": b.disabled = true; await ligarAviso(+((document.getElementById("aviso-hora") || {}).value || 7)); break;
     case "aviso-desligar": b.disabled = true; await desligarAviso(); break;
     case "aviso-teste": testarAviso(); break;
