@@ -171,6 +171,7 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; backgroun
 tr.sel td { background: var(--accent-soft, rgba(0,0,0,.04)); font-weight: 700; } tr.tot td { border-top: 2px solid var(--line); }
 .sal-box.ok b { color: var(--accent); } .sal-box.warn { border-left-color: var(--sun); } .sal-box.late { border-left-color: var(--danger); } .sal-box.late b { color: var(--danger); }
 .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
+.pill.arq { background: var(--line); color: var(--muted); font-size: 11px; vertical-align: 2px; }
 .item .who span.pill.pes { display: inline-block; width: auto; color: var(--accent); font-size: 11px; margin-right: 4px; }
 .pill.pes { background: var(--accent-soft); color: var(--accent); font-size: 11px; padding: 1px 7px; vertical-align: 1px; }
 .fin-conta-caixa { display: grid; gap: 4px; padding: 12px 14px; }
@@ -460,8 +461,11 @@ const AVISTA_NOME = "Vendas à vista (sem ficha)";
 const lojaIdAtual = () => (S.loja && S.loja.id) || S.user.id;
 const avistaCid = () => "a715a000" + lojaIdAtual().slice(8);
 const ehAvistaCli = c => !!c && c.id === avistaCid();
+// compra arquivada (não vai mais receber): fica só o que já tinha sido pago dela
+const efetiva = v => !v.arquivada ? v : { ...v, total: v.arquivada.pago || 0, parcelas: v.arquivada.pago ? [{ venc: (v.parcelas && v.parcelas[0] && v.parcelas[0].venc) || v.data, valor: v.arquivada.pago }] : [] };
+const ehRecebido = p => !p.desconto; // desconto baixa a ficha, mas não é dinheiro que entrou
 function resumo(c) {
-  const compras = c.compras || [], pagamentos = c.pagamentos || [];
+  const compras = (c.compras || []).map(efetiva), pagamentos = c.pagamentos || [];
   const total = compras.reduce((s, v) => s + (v.total || 0), 0);
   const pago = pagamentos.reduce((s, p) => s + (p.valor || 0), 0);
   const saldo = Math.max(0, total - pago);
@@ -493,6 +497,18 @@ function cpfValido(s) {
   if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
   for (const t of [9, 10]) { let sm = 0; for (let i = 0; i < t; i++) sm += +d[i] * (t + 1 - i); if ((sm * 10) % 11 % 10 !== +d[t]) return false; }
   return true;
+}
+/* CNPJ (só a administração) */
+const fmtCNPJ = s => { const d = digits(s).slice(0, 14); return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : d; };
+function cnpjValido(s) {
+  const d = digits(s);
+  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
+  const dv = n => { const w = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; const sm = w.reduce((a, x, i) => a + x * +d[i], 0) % 11; return sm < 2 ? 0 : 11 - sm; };
+  return dv(12) === +d[12] && dv(13) === +d[13];
+}
+function mascaraCNPJ(el) {
+  const d = digits(el.value).slice(0, 14);
+  el.value = d.length > 12 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : d.length > 8 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}` : d.length > 5 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}` : d.length > 2 ? `${d.slice(0, 2)}.${d.slice(2)}` : d;
 }
 function mascaraCPF(el) {
   const d = digits(el.value).slice(0, 11);
@@ -529,10 +545,10 @@ function gerarParcelas(itens, primeiroVenc, cfg, dia) {
 }
 
 /* ---------- linhas do banco <-> objetos ---------- */
-const fromRow = r => ({ id: r.id, numero: r.numero, nome: r.nome, telefone: r.telefone, cpf: r.cpf || "", diaVenc: r.dia_venc ? String(r.dia_venc) : "", rua: r.rua, numeroCasa: r.numero_casa, bairro: r.bairro, cidade: r.cidade, referencia: r.referencia, obs: r.obs, proximaVisita: r.proxima_visita || "", compras: r.compras || [], pagamentos: r.pagamentos || [], criadoEm: r.criado_em, ordem: r.ordem == null ? null : Number(r.ordem) });
+const fromRow = r => ({ id: r.id, numero: r.numero, nome: r.nome, telefone: r.telefone, cpf: r.cpf || "", cnpj: r.cnpj || "", diaVenc: r.dia_venc ? String(r.dia_venc) : "", rua: r.rua, numeroCasa: r.numero_casa, bairro: r.bairro, cidade: r.cidade, referencia: r.referencia, obs: r.obs, proximaVisita: r.proxima_visita || "", compras: r.compras || [], pagamentos: r.pagamentos || [], criadoEm: r.criado_em, ordem: r.ordem == null ? null : Number(r.ordem) });
 const prodRow = p => ({ id: p.id, owner: S.user.id, nome: p.nome, cat: p.cat, preco: p.preco });
 // campos simples da ficha: nome no aparelho -> nome no banco
-const CAMPOS = { nome: "nome", telefone: "telefone", cpf: "cpf", diaVenc: "dia_venc", rua: "rua", numeroCasa: "numero_casa", bairro: "bairro", cidade: "cidade", referencia: "referencia", obs: "obs", proximaVisita: "proxima_visita" };
+const CAMPOS = { nome: "nome", telefone: "telefone", cpf: "cpf", cnpj: "cnpj", diaVenc: "dia_venc", rua: "rua", numeroCasa: "numero_casa", bairro: "bairro", cidade: "cidade", referencia: "referencia", obs: "obs", proximaVisita: "proxima_visita" };
 const camposDe = c => Object.fromEntries(Object.entries(CAMPOS).map(([k, col]) => [col, c[k] || ""]));
 
 /* ---------- papel de quem usa ---------- */
@@ -864,7 +880,7 @@ function viewHoje() {
   const vencido = lista.reduce((s, x) => s + x.r.vencido, 0);
   // a receber no período: parcelas com vencimento no período que ainda não foram pagas
   const aReceber = lista.reduce((s, x) => s + x.r.parcelas.filter(p => p.falta > 0 && noPer(p.venc)).reduce((a, p) => a + p.falta, 0), 0);
-  const recebido = lista.reduce((s, x) => s + (x.c.pagamentos || []).filter(p => noPer(p.data)).reduce((a, p) => a + p.valor, 0), 0);
+  const recebido = lista.reduce((s, x) => s + (x.c.pagamentos || []).filter(p => ehRecebido(p) && noPer(p.data)).reduce((a, p) => a + p.valor, 0), 0);
   const vendido = lista.reduce((s, x) => s + (x.c.compras || []).filter(v => noPer(v.data)).reduce((a, v) => a + v.total, 0), 0);
   const recHoje = recebimentosDoDia(hoje), totHoje = recHoje.reduce((s, x) => s + x.p.valor, 0);
   const sec = (titulo, arr, hot, vazio) => `<section class="section">
@@ -922,7 +938,7 @@ const kForma = () => "fichas:forma-pagamento";
 function recebimentosDoDia(dia) {
   const out = [];
   for (const c of S.clientes.values()) for (const p of c.pagamentos || []) {
-    if (p.data !== dia) continue;
+    if (p.data !== dia || !ehRecebido(p)) continue;
     if (ehFunc() && p.por !== S.user.id) continue;
     out.push({ c, p });
   }
@@ -1054,7 +1070,7 @@ function lancamentosFin() {
   if (finComFichas()) {
     const dias = new Map(), desde = planoSal().fichas_desde || "";
     for (const c of S.clientes.values()) for (const p of c.pagamentos || []) {
-      if (!p.data || p.data < desde) continue;
+      if (!p.data || p.data < desde || !ehRecebido(p)) continue;
       const d = dias.get(p.data) || { valor: 0, n: 0 }; d.valor += p.valor || 0; d.n++; dias.set(p.data, d);
     }
     for (const [data, d] of dias) if (d.valor > 0) out.push({ id: "fichas-" + data, tipo: "entrada", valor: d.valor, data, categoria: "Fichas", conta: "", descricao: `Recebido nas fichas (${d.n} ${d.n === 1 ? "pagamento" : "pagamentos"})`, auto: true });
@@ -1842,7 +1858,7 @@ window.addEventListener("pointercancel", soltarArraste);
 function filtrarClientes() {
   const q = norm(S.busca).trim();
   let arr = [...S.clientes.values()].map(c => ({ c, r: resumo(c) }));
-  if (q) arr = arr.filter(({ c }) => (norm([c.nome, c.rua, c.bairro, c.cidade, c.telefone, c.numero].join(" ")).includes(q) || (digits(q).length >= 3 && digits(c.cpf).includes(digits(q)))));
+  if (q) arr = arr.filter(({ c }) => (norm([c.nome, c.rua, c.bairro, c.cidade, c.telefone, c.numero].join(" ")).includes(q) || (digits(q).length >= 3 && (digits(c.cpf).includes(digits(q)) || digits(c.cnpj).includes(digits(q))))));
   if (S.filtro === "saldo") arr = arr.filter(x => x.r.saldo > 0);
   if (S.filtro === "atrasados") arr = arr.filter(x => x.r.vencido > 0);
   if (S.filtro === "emdia") arr = arr.filter(x => x.r.saldo === 0);
@@ -1882,12 +1898,13 @@ function viewFicha(c) {
         ${end ? `<div class="kv">${I.pin}<div>${esc(end)}${c.referencia ? ` <span class="muted">(${esc(c.referencia)})</span>` : ""} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">ver no mapa</a></div></div>` : `<div class="kv">${I.pin}<div class="muted">Sem endereço cadastrado</div></div>`}
         ${c.telefone ? `<div class="kv">${I.phone}<div><a href="tel:${esc(tel)}" class="num">${esc(c.telefone)}</a> · <a href="https://wa.me/${waNum}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">mandar WhatsApp</a></div></div>` : ""}
         ${c.cpf ? `<div class="kv">${I.note}<div>CPF <span class="num">${esc(fmtCPF(c.cpf))}</span></div></div>` : ""}
+        ${c.cnpj && ehAdmin() ? `<div class="kv">${I.note}<div>CNPJ <span class="num">${esc(fmtCNPJ(c.cnpj))}</span></div></div>` : ""}
         <div class="kv">${I.cal}<div>Parcelas ${esc(regraVenc(diaVencDe(c), S.config))}</div></div>
         ${c.obs ? `<div class="kv">${I.note}<div>${esc(c.obs)}</div></div>` : ""}
       </div></div></article>
     <div class="balance">
       <div><div class="lbl">Saldo devedor</div><div class="big">${money(r.saldo)}</div></div>
-      <div class="side">${r.vencido ? `<span class="late">Vencido: <b>${money(r.vencido)}</b></span>` : ""}<span>Comprou: <b>${money(r.total)}</b></span><span>Pagou: <b>${money(r.pago)}</b></span></div>
+      <div class="side">${r.vencido ? `<span class="late">Vencido: <b>${money(r.vencido)}</b></span>` : ""}<span>Comprou: <b>${money(r.total)}</b></span>${(() => { const d = (c.pagamentos || []).filter(p => p.desconto).reduce((s, p) => s + p.valor, 0); return d ? `<span>Pagou: <b>${money(r.pago - d)}</b></span><span>Desconto: <b>${money(d)}</b></span>` : `<span>Pagou: <b>${money(r.pago)}</b></span>`; })()}</div>
     </div>
     ${podeVender() && !ehAvistaCli(c) ? `<button class="btn sm" data-action="venda-avista" data-id="${esc(c.id)}" style="justify-self:start">${I.cash} Venda à vista para ${esc(c.nome.split(" ")[0])}</button>` : ""}
     <div class="actions" ${podeVender() ? "" : 'style="grid-template-columns:repeat(2,minmax(0,1fr))"'}>
@@ -1895,6 +1912,7 @@ function viewFicha(c) {
       <button class="btn sun" data-action="pagamento" data-id="${esc(c.id)}" ${r.saldo ? "" : "disabled"}>${I.cash} Receber</button>
       <button class="btn" data-action="editar" data-id="${esc(c.id)}">${I.edit} Editar ficha</button>
     </div>
+    ${ehAdmin() && r.saldo ? `<button class="btn sm" data-action="desconto" data-id="${esc(c.id)}" style="justify-self:start">% Dar desconto</button>` : ""}
     <div class="card visit"><div style="display:grid;gap:2px" class="grow">
         <span class="eyebrow">Próxima visita</span>
         <span class="when">${r.visita ? `${fmtDate(r.visita, true)} <span class="muted small" style="font-weight:600">· ${esc(weekday(r.visita))}, ${relDay(r.visita)}</span>` : "Sem data marcada"}</span>
@@ -1905,12 +1923,12 @@ function viewFicha(c) {
       <tbody>${parcelasVis.map(p => `<tr><td>${fmtDate(p.venc, true)}</td><td class="r">${money(p.valor)}</td><td class="r">${p.falta ? money(p.falta) : "—"}</td><td class="r">${statusPill(p)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
     <section class="section"><div class="section-h"><h2>Histórico</h2><span class="count">${eventos.length}</span></div>
       ${eventos.length ? `<div class="card tl">${eventos.map(e => e.t === "buy" ? `<div class="ev buy"><div class="ic">${I.cart}</div>
-          <div class="body"><b>${e.v.avista ? "Compra à vista" : "Compra"} · ${fmtDate(e.data, true)}${e.v.comprador ? " · " + esc(e.v.comprador) : ""}</b>
+          <div class="body"><b>${e.v.avista ? "Compra à vista" : "Compra"} · ${fmtDate(e.data, true)}${e.v.comprador ? " · " + esc(e.v.comprador) : ""}${e.v.arquivada ? ' <span class="pill arq">Arquivada</span>' : ""}</b>
             <ul>${(e.v.itens || []).map(it => `<li>${esc(fmtQtd(it.qtd))} × ${esc(it.nome)} (${esc(CATS[it.cat] || "")}) — ${money(Math.round(it.qtd * it.preco))}${(it.vezes || 1) > 1 ? " em " + it.vezes + "x" : ""}</li>`).join("")}</ul>
-            <div class="small muted" style="margin-top:4px">${e.v.avista ? "Pago na hora" : (e.v.parcelas || []).map(p => `${fmtDate(p.venc)}: ${money(p.valor)}`).join(" · ")}</div></div>
-          <div class="amt"><span>${money(e.v.total)}</span></div><div class="ev-btns"><button class="btn sm" data-action="resumo-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}">Resumo</button>${ehFunc() ? "" : `<button class="btn ghost sm" data-action="edit-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}" aria-label="Editar compra">${I.edit}</button>${delBtn("del-venda", c.id, e.v.id)}`}</div></div>`
+            <div class="small muted" style="margin-top:4px">${e.v.arquivada ? `Arquivada em ${fmtDate(e.v.arquivada.em, true)}: deixou de cobrar ${money(e.v.total - (e.v.arquivada.pago || 0))}${e.v.arquivada.pago ? ` (já tinha pago ${money(e.v.arquivada.pago)})` : ""}.` : e.v.avista ? "Pago na hora" : (e.v.parcelas || []).map(p => `${fmtDate(p.venc)}: ${money(p.valor)}`).join(" · ")}</div></div>
+          <div class="amt"><span>${money(e.v.total)}</span></div><div class="ev-btns">${e.v.arquivada ? (ehAdmin() ? `<button class="btn sm" data-action="desarquivar" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}">Desarquivar</button>` : "") : `<button class="btn sm" data-action="resumo-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}">Resumo</button>`}${ehAdmin() && !e.v.arquivada && !e.v.avista && faltaDaCompra(c, e.v.id) > 0 ? `<button class="btn ghost sm" data-action="arquivar" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}">Arquivar</button>` : ""}${ehFunc() || e.v.arquivada ? "" : `<button class="btn ghost sm" data-action="edit-venda" data-id="${esc(c.id)}" data-item="${esc(e.v.id)}" aria-label="Editar compra">${I.edit}</button>`}${ehFunc() ? "" : delBtn("del-venda", c.id, e.v.id)}</div></div>`
         : `<div class="ev pay"><div class="ic">${I.cash}</div>
-          <div class="body"><b>Pagamento · ${fmtDate(e.data, true)}${e.p.forma ? " · " + esc(FORMAS[e.p.forma] || e.p.forma) : ""}</b>${e.p.obs ? `<div class="small muted">${esc(e.p.obs)}</div>` : ""}</div>
+          <div class="body"><b>${e.p.desconto ? "Desconto" : "Pagamento"} · ${fmtDate(e.data, true)}${e.p.forma ? " · " + esc(FORMAS[e.p.forma] || e.p.forma) : ""}</b>${e.p.obs ? `<div class="small muted">${esc(e.p.obs)}</div>` : ""}</div>
           <div class="amt"><span>− ${money(e.p.valor)}</span>${ehFunc() ? "" : delBtn("del-pag", c.id, e.p.id)}</div></div>`).join("")}</div>`
         : `<div class="card empty"><p>Nenhuma compra lançada ainda.</p>${podeVender() ? `<button class="btn primary" data-action="venda" data-id="${esc(c.id)}">${I.cart} Lançar primeira venda</button>` : ""}</div>`}
     </section>
@@ -2272,6 +2290,7 @@ function formCliente(c) {
   openSheet(isNew ? "Novo cliente" : "Editar ficha", `
     <div class="field"><label for="f-nome">Nome *</label><input id="f-nome" class="input" required value="${esc(c.nome)}" autofocus autocomplete="off"></div>
     <div class="grid2"><div class="field"><label for="f-tel">Telefone / WhatsApp</label><input id="f-tel" class="input num" type="tel" inputmode="tel" placeholder="(11) 98765-4321" value="${esc(c.telefone)}"></div><div class="field"><label for="f-cpf">CPF</label><input id="f-cpf" class="input num" inputmode="numeric" placeholder="000.000.000-00" maxlength="14" autocomplete="off" value="${esc(fmtCPF(c.cpf))}"></div></div>
+    ${ehAdmin() ? `<div class="field"><label for="f-cnpj">CNPJ (se tiver)</label><input id="f-cnpj" class="input num" inputmode="numeric" placeholder="00.000.000/0000-00" maxlength="18" autocomplete="off" value="${esc(fmtCNPJ(c.cnpj))}"></div>` : ""}
     <div class="grid3"><div class="field"><label for="f-rua">Rua</label><input id="f-rua" class="input" value="${esc(c.rua)}"></div><div class="field"><label for="f-num">Número</label><input id="f-num" class="input num" value="${esc(c.numeroCasa)}"></div></div>
     <div class="grid2"><div class="field"><label for="f-bairro">Bairro</label><input id="f-bairro" class="input" value="${esc(c.bairro)}"></div><div class="field"><label for="f-cidade">Cidade</label><input id="f-cidade" class="input" value="${esc(c.cidade)}"></div></div>
     <div class="field"><label for="f-ref">Ponto de referência</label><input id="f-ref" class="input" placeholder="Ex.: portão azul, perto da padaria" value="${esc(c.referencia)}"></div>
@@ -2284,13 +2303,17 @@ function formCliente(c) {
   `, form => {
     const cpfEl = form.querySelector("#f-cpf");
     cpfEl.addEventListener("input", () => mascaraCPF(cpfEl));
+    const cnpjEl = form.querySelector("#f-cnpj");
+    if (cnpjEl) cnpjEl.addEventListener("input", () => mascaraCNPJ(cnpjEl));
     form.addEventListener("submit", e => {
       e.preventDefault();
       const g = id => form.querySelector("#" + id).value.trim();
       const nome = g("f-nome"), er = form.querySelector("#f-err"), cpf = digits(g("f-cpf"));
       if (!nome) { er.textContent = "Digite o nome do cliente."; er.hidden = false; return; }
       if (cpf && !cpfValido(cpf)) { er.textContent = "Este CPF não é válido. Confira os números ou deixe em branco."; er.hidden = false; cpfEl.focus(); return; }
-      const novos = { nome, telefone: g("f-tel"), cpf, dia_venc: form.querySelector("#f-dia").value, rua: g("f-rua"), numero_casa: g("f-num"), bairro: g("f-bairro"), cidade: g("f-cidade"), referencia: g("f-ref"), obs: g("f-obs") };
+      const cnpj = cnpjEl ? digits(cnpjEl.value) : null;
+      if (cnpj && !cnpjValido(cnpj)) { er.textContent = "Este CNPJ não é válido. Confira os números ou deixe em branco."; er.hidden = false; cnpjEl.focus(); return; }
+      const novos = { nome, telefone: g("f-tel"), cpf, ...(cnpj === null ? {} : { cnpj }), dia_venc: form.querySelector("#f-dia").value, rua: g("f-rua"), numero_casa: g("f-num"), bairro: g("f-bairro"), cidade: g("f-cidade"), referencia: g("f-ref"), obs: g("f-obs") };
       closeSheet();
       if (isNew) { const id = novoCliente(novos); toast("Cliente adicionado"); openFicha(id); }
       else {
@@ -2559,6 +2582,7 @@ async function gerarPDF(c, v) {
   if (end) { y += 6; doc.text(doc.splitTextToSize(end, W - 2 * M), M, y); }
   if (c.telefone) { y += 5; doc.text(c.telefone, M, y); }
   if (c.cpf) { y += 5; doc.text("CPF " + fmtCPF(c.cpf), M, y); }
+  if (c.cnpj && ehAdmin()) { y += 5; doc.text("CNPJ " + fmtCNPJ(c.cnpj), M, y); }
   y += 10;
   const cQ = M, cP = M + 16, cV = W - M - 38, cT = W - M;
   doc.setDrawColor(...GOLD); doc.setLineWidth(0.7); doc.line(M, y, W - M, y); y += 6;
@@ -2659,6 +2683,55 @@ function formPagamento(c) {
   });
 }
 
+// quanto ainda falta pagar de uma compra (pagamentos quitam as parcelas mais antigas primeiro)
+const faltaDaCompra = (c, vendaId) => resumo(c).parcelas.filter(p => p.vendaId === vendaId).reduce((s, p) => s + p.falta, 0);
+const pagoDaCompra = (c, vendaId) => resumo(c).parcelas.filter(p => p.vendaId === vendaId).reduce((s, p) => s + p.pago, 0);
+function formDesconto(c) {
+  const r = resumo(c);
+  openSheet("Desconto · " + c.nome.split(" ")[0], `
+    <div class="summary"><div class="ln"><span>Saldo devedor</span><b>${money(r.saldo)}</b></div></div>
+    <div class="field"><label for="d-valor">Valor do desconto (R$)</label><input id="d-valor" class="input num" inputmode="decimal" placeholder="0,00" autofocus style="font-size:22px;font-weight:700"></div>
+    <div class="quick">${[5, 10, 15, 20].map(n => `<button type="button" class="chip" data-pc="${n}">${n}% · ${money(Math.round(r.saldo * n / 100))}</button>`).join("")}</div>
+    <div class="field"><label for="d-obs">Motivo (se quiser)</label><input id="d-obs" class="input" placeholder="Ex.: pagou tudo antes do prazo"></div>
+    <div class="small muted" id="d-resto"></div>
+    <p class="small muted" style="margin:0">O desconto baixa o saldo da ficha, mas <b>não</b> entra como dinheiro recebido.</p>
+    <div class="err-msg" id="d-err" hidden></div>
+    <button type="submit" class="btn primary">Dar desconto</button>
+  `, form => {
+    const vEl = form.querySelector("#d-valor"), resto = form.querySelector("#d-resto");
+    const upd = () => { const v = parseMoney(vEl.value); resto.innerHTML = v > 0 && v <= r.saldo ? `O saldo fica em <b>${money(r.saldo - v)}</b>.` : ""; };
+    vEl.addEventListener("input", upd);
+    form.querySelectorAll("[data-pc]").forEach(b => b.addEventListener("click", () => { vEl.value = centsToInput(Math.round(r.saldo * +b.dataset.pc / 100)); upd(); }));
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const v = parseMoney(vEl.value), er = form.querySelector("#d-err");
+      if (v <= 0) { er.textContent = "Digite o valor do desconto."; er.hidden = false; return; }
+      if (v > r.saldo) { er.textContent = `O desconto não pode passar do saldo (${money(r.saldo)}).`; er.hidden = false; return; }
+      const obs = form.querySelector("#d-obs").value.trim();
+      closeSheet();
+      enviar({ k: "pag+", cid: c.id, pag: { id: rid(), data: today(), valor: v, desconto: true, obs, forma: "", em: new Date().toISOString(), por: S.user.id } });
+      if (r.saldo - v <= 0 && c.proximaVisita) salvarCampos(c.id, { proxima_visita: "" });
+      toast("Desconto de " + money(v) + " dado");
+    });
+  });
+}
+function formArquivar(c, vendaId) {
+  const v = (c.compras || []).find(x => x.id === vendaId); if (!v) return;
+  const falta = faltaDaCompra(c, vendaId), pago = pagoDaCompra(c, vendaId);
+  openSheet("Arquivar compra", `
+    <p style="margin:0">Compra de <b>${money(v.total)}</b> do dia ${fmtDate(v.data, true)}.${pago ? ` Já foi pago ${money(pago)}.` : ""}</p>
+    <div class="summary"><div class="ln"><span>Deixa de cobrar</span><b>${money(falta)}</b></div></div>
+    <p class="small muted" style="margin:0">Use quando você sabe que não vai receber mais. A compra some das cobranças, das visitas e do "a receber", mas continua guardada no histórico da ficha. Dá para desarquivar quando quiser.</p>
+    <div class="row"><button type="submit" class="btn danger armed grow">Arquivar</button><button type="button" class="btn" data-close="1">Cancelar</button></div>
+  `, form => form.addEventListener("submit", e => {
+    e.preventDefault();
+    closeSheet();
+    enviar({ k: "venda", cid: c.id, venda: { ...v, arquivada: { em: today(), pago } } });
+    const cur = S.clientes.get(c.id);
+    if (cur && !resumo(cur).saldo && cur.proximaVisita) salvarCampos(c.id, { proxima_visita: "" });
+    toast("Compra arquivada");
+  }));
+}
 function formVisita(c) {
   const base = today();
   openSheet("Próxima visita", `
@@ -2753,6 +2826,9 @@ app.addEventListener("click", async e => {
     case "venda-avista": if (c) formVenda(c, null, { avista: true }); break;
     case "avista-abrir": formAvista(); break;
     case "pagamento": if (c) formPagamento(c); break;
+    case "desconto": if (c && ehAdmin()) formDesconto(c); break;
+    case "arquivar": if (c && ehAdmin()) formArquivar(c, b.dataset.item); break;
+    case "desarquivar": if (c && ehAdmin()) { const v = (c.compras || []).find(x => x.id === b.dataset.item); if (v) { const { arquivada, ...resto } = v; enviar({ k: "venda", cid: c.id, venda: resto }); toast("Compra voltou a ser cobrada"); } break; }
     case "visita": if (c) formVisita(c); break;
     case "del-venda": if (c) confirmDel(c, "venda", b.dataset.item); break;
     case "edit-venda": if (c) { const v = (c.compras || []).find(x => x.id === b.dataset.item); if (v) formVenda(c, v); } break;

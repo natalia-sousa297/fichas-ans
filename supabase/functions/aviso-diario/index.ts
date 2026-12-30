@@ -17,7 +17,10 @@ const money = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currenc
 
 // mesma conta da ficha no aplicativo: pagamentos quitam as parcelas mais antigas primeiro
 type Cli = { proxima_visita: string | null; compras: any[]; pagamentos: any[] };
-function resumo(c: Cli, hoje: string) {
+// compra arquivada (não vai mais receber): fica só o que já tinha sido pago dela
+const efetiva = (v: any) => !v.arquivada ? v : { ...v, total: v.arquivada.pago || 0, parcelas: v.arquivada.pago ? [{ venc: (v.parcelas && v.parcelas[0] && v.parcelas[0].venc) || v.data, valor: v.arquivada.pago }] : [] };
+function resumo(c0: Cli, hoje: string) {
+  const c = { ...c0, compras: (c0.compras || []).map(efetiva) };
   const total = (c.compras || []).reduce((s, v) => s + (v.total || 0), 0);
   const pago = (c.pagamentos || []).reduce((s, p) => s + (p.valor || 0), 0);
   const saldo = Math.max(0, total - pago);

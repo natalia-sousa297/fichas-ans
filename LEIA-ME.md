@@ -20,14 +20,15 @@ Contas novas ficam "aguardando liberação" até você receber o PIX e liberar n
 - `supabase/financeiro.sql`: aba Financeiro, só para a administração
 - `supabase/contas-e-avisos.sql`: contas a pagar e aviso diário no celular
 - `supabase/meu-salario.sql`: plano do "Meu salário", só para a administração
-- `supabase/pessoal-empresa.sql`: rodar por último (separa lançamentos e contas em Empresa ou Pessoal)
+- `supabase/pessoal-empresa.sql`: separa lançamentos e contas em Empresa ou Pessoal
+- `supabase/cnpj.sql`: rodar por último (CNPJ do cliente)
 - `supabase/functions/aviso-diario/index.ts`: função que envia o aviso no celular, chamada de hora em hora pelo banco
 - Logo: cada loja escolhe a sua em **Conta > Logo da loja** (fica no banco). Loja nova começa sem logo, só com o nome. No rodapé aparece "Desenvolvido por Empresa ANS".
 - `icon.svg`, `manifest.webmanifest`: ícone do aplicativo e instalação no celular
 
 ## Passos para colocar no ar (para o Claude da próxima sessão)
 
-1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql`, `supabase/contas-e-avisos.sql`, `supabase/meu-salario.sql` e `supabase/pessoal-empresa.sql`.
+1. Aplicar como migração, nesta ordem: `supabase/schema.sql`, `supabase/correcao-seguranca.sql`, `supabase/funcionarios.sql`, `supabase/backups.sql`, `supabase/logo.sql`, `supabase/rota.sql`, `supabase/recebimento.sql`, `supabase/cpf-vencimento.sql`, `supabase/financeiro.sql`, `supabase/contas-e-avisos.sql`, `supabase/meu-salario.sql`, `supabase/pessoal-empresa.sql` e `supabase/cnpj.sql`.
    Depois publicar a função `supabase/functions/aviso-diario` (sem exigir login, verify_jwt = false), gerar um par de chaves VAPID e preencher uma vez a tabela `push_config` como explicado em `contas-e-avisos.sql`. A chave pública vai em `config.js` (`vapidPublica`). A chave privada e o segredo ficam só no banco, nunca no repositório.
 2. Rodar os avisos de segurança (get_advisors) e corrigir o que aparecer. Ficam avisos esperados de funções que pessoas logadas podem chamar: `admin_set_status`, `funcionario_convidar`, `funcionario_remover`, `backup_agora`, `backup_restaurar` e `push_inscrever`. Cada uma confere dentro dela quem está chamando. Também são esperados: `push_config` sem regras (de propósito, só o servidor lê) e `pg_net` no esquema public (a extensão não pode ser movida).
 3. Preencher `config.js` com a URL do projeto e a chave publishable. Pedir à usuária o valor, a chave PIX, o nome do PIX e o WhatsApp de contato. Não inventar esses dados.
@@ -49,6 +50,11 @@ update public.profiles set is_admin = true, status = 'ativo', liberado_em = now(
 
 ## Até quantas vezes
 - Cada produto da venda pode ser dividido de 1x até **18x** (antes era até 12x). O número fica em `MAX_VEZES` no `index.html`.
+
+## CNPJ, desconto e arquivar compra (só a administração)
+- **CNPJ**: em Editar ficha aparece o campo CNPJ (coluna `cnpj` em `clientes`, só números). Aparece na ficha, no PDF e na busca.
+- **Dar desconto** (na ficha, quando tem saldo): baixa o saldo, mas não entra como dinheiro recebido (não aparece no Recebido, no Recebimento do dia nem no Financeiro). Fica gravado como um pagamento com `desconto: true`.
+- **Arquivar** (no histórico, em cada compra que ainda tem valor a receber): para quando você sabe que não vai receber mais. A compra some das cobranças, visitas e do "a receber", mas fica no histórico. Grava `arquivada: { em, pago }` na compra: só o que já tinha sido pago dela continua contando. **Desarquivar** volta a cobrar. O aviso no celular faz a mesma conta.
 
 ## Venda à vista (todas as contas)
 - Na tela **Visitas**, o botão **Venda à vista** abre duas opções:
